@@ -42,6 +42,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
+ "tracing",
  "uuid",
 ]
 
@@ -59,7 +60,7 @@ dependencies = [
 [[package]]
 name = "adroit-link"
 version = "0.0.0"
-source = "git+https://github.com/adroit-app/adroit-link?rev=fa55f6decdd8898dabb874268e7373055c18958a#fa55f6decdd8898dabb874268e7373055c18958a"
+source = "git+https://github.com/adroit-app/adroit-link?rev=f8623f7a6a5555b2da8a27992f633713501dbd9b#f8623f7a6a5555b2da8a27992f633713501dbd9b"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
@@ -82,7 +83,7 @@ dependencies = [
 [[package]]
 name = "adroit-model"
 version = "0.0.0"
-source = "git+https://github.com/adroit-app/adroit-link?rev=fa55f6decdd8898dabb874268e7373055c18958a#fa55f6decdd8898dabb874268e7373055c18958a"
+source = "git+https://github.com/adroit-app/adroit-link?rev=f8623f7a6a5555b2da8a27992f633713501dbd9b#f8623f7a6a5555b2da8a27992f633713501dbd9b"
 dependencies = [
  "schemars",
  "serde",
@@ -96,6 +97,7 @@ dependencies = [
 name = "adroit-nvim"
 version = "0.0.0"
 dependencies = [
+ "adroit-protocol",
  "adroit-term",
  "async-trait",
  "nvim-rs",
@@ -108,7 +110,7 @@ dependencies = [
 [[package]]
 name = "adroit-protocol"
 version = "0.0.0"
-source = "git+https://github.com/adroit-app/adroit-link?rev=fa55f6decdd8898dabb874268e7373055c18958a#fa55f6decdd8898dabb874268e7373055c18958a"
+source = "git+https://github.com/adroit-app/adroit-link?rev=f8623f7a6a5555b2da8a27992f633713501dbd9b#f8623f7a6a5555b2da8a27992f633713501dbd9b"
 dependencies = [
  "adroit-model",
  "schemars",

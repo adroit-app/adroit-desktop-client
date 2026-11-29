@@ -18,9 +18,9 @@ adroit-sys = { path = "crates/sys", version = "0.0.0" }
 adroit-term = { path = "crates/term", version = "0.0.0" }
 
 # The contract every Adroit server and client speaks.
-adroit-link = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
-adroit-model = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
-adroit-protocol = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
+adroit-link = { git = "https://github.com/adroit-app/adroit-link", rev = "f8623f7a6a5555b2da8a27992f633713501dbd9b" }
+adroit-model = { git = "https://github.com/adroit-app/adroit-link", rev = "f8623f7a6a5555b2da8a27992f633713501dbd9b" }
+adroit-protocol = { git = "https://github.com/adroit-app/adroit-link", rev = "f8623f7a6a5555b2da8a27992f633713501dbd9b" }
 
 felis-vt = { git = "https://github.com/felis-terminal/felis", rev = "310c07ec7d1c63465d96395408dfa8812d184e49" }
 felis-grid = { git = "https://github.com/felis-terminal/felis", rev = "310c07ec7d1c63465d96395408dfa8812d184e49" }
