@@ -147,6 +147,21 @@ mod tests {
 
     use super::*;
 
+    fn b64(text: &str) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(text)
+    }
+
+    fn unb64(contents: &str) -> String {
+        use base64::Engine;
+        String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(contents)
+                .unwrap(),
+        )
+        .unwrap()
+    }
+
     /// Answers each request on the file stream as `answer` says.
     fn serve(
         mut stream: adroit_link::Stream,
@@ -218,7 +233,7 @@ mod tests {
                 FileRequest::Stat { id, .. } => FileReply::Stat { id, stat: None },
                 FileRequest::Read { id, .. } => FileReply::Read {
                     id,
-                    contents: "one".into(),
+                    contents: b64("one"),
                     version: version.clone(),
                 },
                 request => panic!("unasked {request:?}"),
@@ -251,7 +266,7 @@ mod tests {
                 },
                 FileRequest::Read { id, .. } => FileReply::Read {
                     id,
-                    contents: "theirs".into(),
+                    contents: b64("theirs"),
                     version: theirs.clone(),
                 },
                 request => panic!("unasked {request:?}"),
@@ -274,7 +289,7 @@ mod tests {
         let (shelf, _link) = shelf(|request| match request {
             FileRequest::Write { id, contents, .. } => FileReply::Written {
                 id,
-                version: FileVersion::of(contents, 2),
+                version: FileVersion::of(unb64(&contents), 2),
             },
             FileRequest::Search { id, root, .. } => FileReply::Matches {
                 id,

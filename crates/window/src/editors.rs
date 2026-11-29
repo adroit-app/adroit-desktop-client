@@ -287,6 +287,7 @@ pub(crate) fn EditorWindow(
 mod tests {
     use super::*;
     use adroit_protocol::{FileReply, FileRequest, FileStat, FileVersion};
+    use base64::Engine;
 
     #[test]
     fn the_editor_fills_its_window_but_for_the_screen_s_padding() {
@@ -351,10 +352,11 @@ mod tests {
                             },
                             FileRequest::Read { id, .. } => FileReply::Read {
                                 id,
-                                contents: held.0.clone(),
+                                contents: base64::engine::general_purpose::STANDARD.encode(&held.0),
                                 version: held.1.clone(),
                             },
                             FileRequest::Write { id, contents, .. } => {
+                                let contents = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(contents).unwrap()).unwrap();
                                 *held = (contents.clone(), FileVersion::of(contents, 2));
                                 FileReply::Written { id, version: held.1.clone() }
                             }
@@ -416,7 +418,15 @@ mod tests {
             match asked.recv().await.unwrap() {
                 FileRequest::Write {
                     contents, expected, ..
-                } => writes.push((contents, expected)),
+                } => writes.push((
+                    String::from_utf8(
+                        base64::engine::general_purpose::STANDARD
+                            .decode(contents)
+                            .unwrap(),
+                    )
+                    .unwrap(),
+                    expected,
+                )),
                 FileRequest::Watch { paths, .. } => {
                     assert_eq!(paths, ["/w/a.txt"]);
                     watched = true;

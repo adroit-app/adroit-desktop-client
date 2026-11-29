@@ -1,6 +1,7 @@
 //! The server's files, asked over the link's file stream: each request goes
 //! under an id its answer comes back with, and a file watched is told when
-//! it changes.
+//! it changes. A file's contents cross the stream as base64 and are text
+//! here.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,6 +10,8 @@ use std::time::Duration;
 
 use adroit_link::Opener;
 use adroit_protocol::{FileReply, FileRequest, FileStat, FileVersion, SearchMatch};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use tokio::sync::{broadcast, oneshot};
 
 use crate::streams::Sending;
@@ -112,7 +115,14 @@ impl Files {
         match self.ask(|id| FileRequest::Read { id, path }).await? {
             FileReply::Read {
                 contents, version, ..
-            } => Ok((contents, version)),
+            } => {
+                let bytes = BASE64.decode(contents).map_err(|error| {
+                    format!("the server sent contents that are not base64: {error}")
+                })?;
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| "the file is not UTF-8 text".to_string())?;
+                Ok((text, version))
+            }
             reply => Err(unexpected(&reply)),
         }
     }
@@ -126,6 +136,7 @@ impl Files {
         expected: Option<FileVersion>,
     ) -> Result<Written, String> {
         let path = path.to_string();
+        let contents = BASE64.encode(contents);
         let reply = self
             .ask(|id| FileRequest::Write {
                 id,
@@ -234,7 +245,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_read_and_a_write_are_answered_by_their_ids() {
+    async fn a_read_and_a_write_are_answered_by_their_ids_with_the_contents_in_base64() {
         let (link, mut served) = crate::testing::linked(None).await;
         let files = Files::open(&link.opener()).unwrap();
         let read = FileVersion::of("one", 1);
@@ -242,9 +253,14 @@ mod tests {
         serve(
             served.stream().await,
             move |request| match request {
+                FileRequest::Read { id, path } if path == "/w/binary" => FileReply::Read {
+                    id,
+                    contents: BASE64.encode([0xff, 0xfe]),
+                    version: answered.clone(),
+                },
                 FileRequest::Read { id, path } => FileReply::Read {
                     id,
-                    contents: format!("{path}: one"),
+                    contents: BASE64.encode(format!("{path}: one")),
                     version: answered.clone(),
                 },
                 FileRequest::Write { id, expected, .. } if expected.is_none() => {
@@ -255,7 +271,7 @@ mod tests {
                 }
                 FileRequest::Write { id, contents, .. } => FileReply::Written {
                     id,
-                    version: FileVersion::of(contents, 2),
+                    version: FileVersion::of(BASE64.decode(contents).unwrap(), 2),
                 },
                 request => panic!("unasked {request:?}"),
             },
@@ -264,6 +280,10 @@ mod tests {
         assert_eq!(
             files.read("/w/a").await.unwrap(),
             ("/w/a: one".to_string(), read.clone())
+        );
+        assert_eq!(
+            files.read("/w/binary").await,
+            Err("the file is not UTF-8 text".to_string())
         );
         assert_eq!(
             files
