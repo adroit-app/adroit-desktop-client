@@ -80,8 +80,6 @@ pub struct ContentView {
     settled_for: Option<Tab>,
     /// Whether each side panel was shown when last looked at.
     panels_seen: Option<(bool, bool)>,
-    /// The documents switched between their viewer and a Neovim.
-    editing: editing::Editing,
 }
 
 impl Default for ContentView {
@@ -107,7 +105,6 @@ impl Default for ContentView {
             placed_for: None,
             settled_for: None,
             panels_seen: None,
-            editing: editing::Editing::default(),
         }
     }
 }
@@ -321,10 +318,7 @@ pub(crate) fn show(
         view.place = place;
     }
     match how {
-        Some(how) => {
-            let how = started_in(view, how);
-            view.windows.open_in(thing, how)
-        }
+        Some(how) => view.windows.open_in(thing, how),
         None => view.windows.open(thing),
     }
     Vec::new()

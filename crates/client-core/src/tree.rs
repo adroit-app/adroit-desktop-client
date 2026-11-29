@@ -642,7 +642,7 @@ pub fn place_of_tab(tree: &Tree, terminals: &[TerminalSession], tab: &Tab) -> Op
         Tab::Session(_, id) => nav::find(tree, id).map(|(p, _)| at(p)),
         Tab::Terminal(_, id) => terminals.iter().find(|s| s.id == *id).map(|s| at(&s.cwd)),
         Tab::Draft { worktree, .. } => Some(at(worktree)),
-        Tab::Viewer(_, path) => {
+        Tab::Viewer(_, path) | Tab::Editor(_, path) => {
             adroit_model::innermost(tree.worktrees().map(|w| &w.worktree.path), path).map(|w| at(w))
         }
         Tab::Drawn { session, .. } => nav::find(tree, session).map(|(p, _)| at(p)),
@@ -683,7 +683,7 @@ pub fn crumbs(showing: &Showing, work: Option<&WorkSnapshot>) -> Option<Crumbs> 
             .map(|s| s.name.clone())
             .unwrap_or_default(),
         Tab::Draft { .. } => "new session".into(),
-        Tab::Viewer(_, path) => path
+        Tab::Viewer(_, path) | Tab::Editor(_, path) => path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),

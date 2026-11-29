@@ -311,7 +311,7 @@ pub static ACTIONS: &[ActionSpec] = &[
         .bar("Tallest", Icon::ArrowAutofitHeight),
     S::new(A::WindowMaximizeWidth, "window.maximize_width", "make the focused window as wide as the others allow").bar("Widest", Icon::ArrowAutofitWidth),
     S::new(A::WindowToTab, "window.to_tab", "move the focused window to a new tab, unless it is the only one of its tab").bar("Move Window to a New Tab", Icon::BrowserPlus),
-    S::new(A::WindowEdit, "window.edit", "switch the focused window between a document's viewer and a Neovim on the document, which runs on hidden while the window shows the viewer ([content](content.md#viewers))").says("Switch between the viewer and Neovim"),
+    S::new(A::WindowEdit, "window.edit", "switch the focused window between a file's viewer and the editor on the file, whose Neovim keeps it while the window shows the viewer ([content](content.md#viewers))").says("Switch between the viewer and the editor"),
     S::new(A::TabMergeLast, "tab.merge_last", "merge the content's tab shown into the tab shown before it, or else the tab beside it: every window of it, as it is split, right of every window there, the focused one keeping the focus ([content](content.md))").says("Merge the tab into the tab before"),
     S::new(A::TabNext, "tab.next", "show the next tab of the area the keys are in: the details panel's tabs there, elsewhere the content's tabs").bar("Next Tab", Icon::ChevronRight).repeats(Steps::Tabs),
     S::new(A::TabPrev, "tab.prev", "show the previous tab of the area the keys are in: the details panel's tabs there, elsewhere the content's tabs").bar("Previous Tab", Icon::ChevronLeft).repeats(Steps::Tabs),

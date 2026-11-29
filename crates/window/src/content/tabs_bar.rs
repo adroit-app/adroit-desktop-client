@@ -62,6 +62,7 @@ pub(super) fn TabsBar(
                     }
                     Tab::Terminal(_, _)
                     | Tab::Viewer(_, _)
+                    | Tab::Editor(_, _)
                     | Tab::Drawn { .. }
                     | Tab::GitHub { .. } => (None, None),
                 };

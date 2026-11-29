@@ -62,10 +62,10 @@ pub(super) fn window_strip(
             file_icons::find(std::path::Path::new("README.md"), file_icons::Kind::File).glyph,
             String::new(),
         ),
-        Tab::Viewer(_, _) | Tab::Drawn { .. } => {
+        Tab::Viewer(_, _) | Tab::Editor(_, _) | Tab::Drawn { .. } => {
             // A drawn image is marked as a picture file is, being kept as one.
             let path = match shows {
-                Tab::Viewer(_, path) => path.as_path(),
+                Tab::Viewer(_, path) | Tab::Editor(_, path) => path.as_path(),
                 _ => std::path::Path::new("drawn.png"),
             };
             let icon = file_icons::find(path, file_icons::Kind::File);

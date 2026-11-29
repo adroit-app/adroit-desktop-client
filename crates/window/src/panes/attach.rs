@@ -30,7 +30,11 @@ fn kept_id(tab: &Tab) -> Option<u128> {
     match tab {
         Tab::Session(_, id) => sessions::id_of(id),
         Tab::Terminal(_, id) => Some(*id),
-        Tab::Draft { .. } | Tab::Viewer(_, _) | Tab::Drawn { .. } | Tab::GitHub { .. } => None,
+        Tab::Draft { .. }
+        | Tab::Viewer(_, _)
+        | Tab::Editor(_, _)
+        | Tab::Drawn { .. }
+        | Tab::GitHub { .. } => None,
     }
 }
 
@@ -245,7 +249,11 @@ fn keep_listed<P>(
         _ if tab.environment() != environment => true,
         Tab::Session(_, id) => sessions.contains(id) || live(pane),
         Tab::Terminal(_, id) => terminals.contains(id) || live(pane),
-        Tab::Draft { .. } | Tab::Viewer(_, _) | Tab::Drawn { .. } | Tab::GitHub { .. } => true,
+        Tab::Draft { .. }
+        | Tab::Viewer(_, _)
+        | Tab::Editor(_, _)
+        | Tab::Drawn { .. }
+        | Tab::GitHub { .. } => true,
     });
 }
 

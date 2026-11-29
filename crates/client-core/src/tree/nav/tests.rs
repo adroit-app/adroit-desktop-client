@@ -189,10 +189,7 @@ fn a_workspace_comes_open_once_something_runs_in_it() {
 fn a_gathered_row_opens_and_copies_what_its_own_row_does() {
     let t = tree();
     let row = gathered_session("o");
-    assert_eq!(
-        opens(&row, &t, &[], true),
-        opens(&session("o"), &t, &[], true)
-    );
+    assert_eq!(opens(&row, &t, true), opens(&session("o"), &t, true));
     assert_eq!(copied(&row, &t, &[]), copied(&session("o"), &t, &[]));
     assert_eq!(stands_for(&row, &[]), stands_for(&session("o"), &[]));
     assert_eq!(place_of(&t, &row), Some(at(OAUTH)));
@@ -1207,11 +1204,11 @@ fn editing(id: u128, path: &str) -> TerminalSession {
 fn a_session_s_row_opens_the_session_in_its_worktree() {
     let t = tree();
     assert_eq!(
-        opens(&session("o"), &t, &[], true),
+        opens(&session("o"), &t, true),
         Opens::Shows(Tab::Session(here(), "o".into()), Some(at(OAUTH)))
     );
     assert_eq!(
-        opens(&Item::Waiting(here(), "b".into()), &t, &[], true),
+        opens(&Item::Waiting(here(), "b".into()), &t, true),
         Opens::Shows(Tab::Session(here(), "b".into()), Some(at("/api")))
     );
 }
@@ -1220,83 +1217,42 @@ fn a_session_s_row_opens_the_session_in_its_worktree() {
 fn a_worktree_s_row_opens_its_first_session_or_else_a_new_one() {
     let t = tree();
     assert_eq!(
-        opens(&worktree(OAUTH), &t, &[], true),
+        opens(&worktree(OAUTH), &t, true),
         Opens::Shows(Tab::Session(here(), "o".into()), Some(at(OAUTH)))
     );
     assert_eq!(
-        opens(&worktree("/none"), &t, &[], true),
+        opens(&worktree("/none"), &t, true),
         Opens::Draft("/none".into())
     );
 }
 
 #[test]
-fn a_file_opens_in_its_viewer_or_in_the_neovim_already_on_it_or_a_new_one() {
+fn a_file_opens_in_its_viewer_on_this_computer_and_else_in_the_editor_when_it_is_text() {
     let t = tree();
-    let nvim = [editing(9, "/api/a.rs")];
-    assert_eq!(
-        opens(&file("/api", "/api/logo.png", false), &t, &nvim, true),
-        Opens::Shows(
-            Tab::Viewer(here(), "/api/logo.png".into()),
-            Some(at("/api"))
-        )
-    );
-    assert_eq!(
-        opens(&file("/api", "/api/a.rs", false), &t, &nvim, true),
-        Opens::Shows(Tab::Terminal(here(), 9), Some(at("/api")))
-    );
-    assert_eq!(
-        opens(&file("/api", "/api/b.rs", false), &t, &nvim, true),
-        Opens::Edit("/api".into(), "/api/b.rs".into())
-    );
-}
-
-#[test]
-fn a_document_opens_in_its_viewer_unless_a_neovim_on_it_runs() {
-    let t = tree();
-    let nvim = [editing(9, "/api/NOTES.md")];
-    assert_eq!(
-        opens(&file("/api", "/api/README.md", false), &t, &nvim, true),
-        Opens::Shows(
-            Tab::Viewer(here(), "/api/README.md".into()),
-            Some(at("/api"))
-        )
-    );
-    assert_eq!(
-        opens(&file("/api", "/api/NOTES.md", false), &t, &nvim, true),
-        Opens::Shows(Tab::Terminal(here(), 9), Some(at("/api")))
-    );
-    assert_eq!(
-        opens(&file("/api", "/api/README.md", false), &t, &nvim, false),
-        Opens::Edit("/api".into(), "/api/README.md".into())
-    );
-}
-
-#[test]
-fn a_work_machine_s_file_opens_in_neovim_when_it_is_text_and_nowhere_when_not() {
-    let t = tree();
-    let nvim = [editing(9, "/api/page.html")];
-    assert_eq!(
-        opens(&file("/api", "/api/page.html", false), &t, &nvim, false),
-        Opens::Shows(Tab::Terminal(here(), 9), Some(at("/api")))
-    );
-    assert_eq!(
-        opens(&file("/api", "/api/logo.svg", false), &t, &nvim, false),
-        Opens::Edit("/api".into(), "/api/logo.svg".into())
-    );
-    for path in ["/api/logo.png", "/api/clip.mp4", "/api/paper.pdf"] {
+    let viewer = |path: &str| Opens::Shows(Tab::Viewer(here(), path.into()), Some(at("/api")));
+    let editor = |path: &str| Opens::Shows(Tab::Editor(here(), path.into()), Some(at("/api")));
+    // (file, on this computer, what opens)
+    let cases = [
+        ("/api/logo.png", true, viewer("/api/logo.png")),
+        ("/api/README.md", true, viewer("/api/README.md")),
+        ("/api/logo.svg", true, viewer("/api/logo.svg")),
+        ("/api/a.rs", true, editor("/api/a.rs")),
+        ("/api/b.rs", true, editor("/api/b.rs")),
+        ("/api/a.rs", false, editor("/api/a.rs")),
+        ("/api/README.md", false, editor("/api/README.md")),
+        ("/api/page.html", false, editor("/api/page.html")),
+        ("/api/logo.svg", false, editor("/api/logo.svg")),
+        ("/api/logo.png", false, Opens::Unavailable),
+        ("/api/clip.mp4", false, Opens::Unavailable),
+        ("/api/paper.pdf", false, Opens::Unavailable),
+    ];
+    for (path, local, want) in cases {
         assert_eq!(
-            opens(&file("/api", path, false), &t, &nvim, false),
-            Opens::Unavailable,
-            "{path}"
+            opens(&file("/api", path, false), &t, local),
+            want,
+            "{path} local={local}"
         );
     }
-    assert_eq!(
-        opens(&file("/api", "/api/logo.svg", false), &t, &nvim, true),
-        Opens::Shows(
-            Tab::Viewer(here(), "/api/logo.svg".into()),
-            Some(at("/api"))
-        )
-    );
 }
 
 #[test]
@@ -1309,7 +1265,7 @@ fn a_workspace_a_heading_and_a_directory_fold_rather_than_open() {
         dir: true,
     };
     for item in [ws("/api"), sessions_of("/api"), dir] {
-        assert_eq!(opens(&item, &t, &[], true), Opens::Fold, "{item:?}");
+        assert_eq!(opens(&item, &t, true), Opens::Fold, "{item:?}");
     }
 }
 
@@ -1360,12 +1316,13 @@ fn a_session_has_no_rows_to_fold() {
 }
 
 #[test]
-fn a_row_stands_for_what_windows_show_of_it_a_file_for_its_viewer_and_its_neovim() {
+fn a_row_stands_for_what_windows_show_of_it_a_file_for_its_viewer_the_editor_and_its_neovim() {
     let nvim = [editing(9, "/api/a.rs"), editing(10, "/api/b.rs")];
     assert_eq!(
         stands_for(&file("/api", "/api/a.rs", false), &nvim),
         [
             Tab::Viewer(here(), "/api/a.rs".into()),
+            Tab::Editor(here(), "/api/a.rs".into()),
             Tab::Terminal(here(), 9)
         ]
     );

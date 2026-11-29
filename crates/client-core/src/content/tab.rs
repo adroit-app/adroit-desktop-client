@@ -23,6 +23,9 @@ pub enum Tab {
     },
     /// A file shown in the viewer of its kind.
     Viewer(EnvironmentId, PathBuf),
+    /// A file of the environment's server, by its absolute path there, read
+    /// and written in the editor's Neovim.
+    Editor(EnvironmentId, PathBuf),
     /// A pull request or an issue `number` of `listing` in the repository at
     /// `repository`, read whole from GitHub.
     GitHub {
@@ -48,7 +51,13 @@ pub enum Tab {
 pub fn shows_prompt(tab: Option<&Tab>) -> bool {
     !matches!(
         tab,
-        Some(Tab::Terminal(..) | Tab::Viewer(..) | Tab::Drawn { .. } | Tab::GitHub { .. })
+        Some(
+            Tab::Terminal(..)
+                | Tab::Viewer(..)
+                | Tab::Editor(..)
+                | Tab::Drawn { .. }
+                | Tab::GitHub { .. }
+        )
     )
 }
 
@@ -83,6 +92,7 @@ impl Tab {
             Tab::Session(environment, _)
             | Tab::Terminal(environment, _)
             | Tab::Viewer(environment, _)
+            | Tab::Editor(environment, _)
             | Tab::Draft { environment, .. }
             | Tab::Drawn { environment, .. }
             | Tab::GitHub { environment, .. } => environment,
@@ -100,7 +110,11 @@ pub fn kept_name(tab: &Tab) -> Option<String> {
     let name = match tab {
         Tab::Session(_, id) => format!("session:{id}"),
         Tab::Terminal(_, id) => format!("terminal:{id:x}"),
-        Tab::Draft { .. } | Tab::Viewer(..) | Tab::Drawn { .. } | Tab::GitHub { .. } => {
+        Tab::Draft { .. }
+        | Tab::Viewer(..)
+        | Tab::Editor(..)
+        | Tab::Drawn { .. }
+        | Tab::GitHub { .. } => {
             return None;
         }
     };
@@ -181,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_or_a_viewer_shows_no_prompt_and_a_session_a_draft_or_nothing_open_does() {
+    fn a_shell_a_viewer_or_the_editor_shows_no_prompt_and_a_session_a_draft_or_nothing_open_does() {
         let draft = Tab::Draft {
             environment: here(),
             worktree: PathBuf::from("/w"),
@@ -189,6 +203,7 @@ mod tests {
         };
         assert!(!shows_prompt(Some(&Tab::Terminal(here(), 1))));
         assert!(!shows_prompt(Some(&Tab::Viewer(here(), "/a.png".into()))));
+        assert!(!shows_prompt(Some(&Tab::Editor(here(), "/a.rs".into()))));
         assert!(!shows_prompt(Some(&Tab::Drawn {
             environment: here(),
             session: "a".into(),

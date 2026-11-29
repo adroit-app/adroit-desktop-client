@@ -395,7 +395,7 @@ pub(crate) fn open_file(
         dir: false,
     };
     let local = state.hosts.is_local(&environment);
-    let opens = nav::opens(&item, listed, tree::terminals(work), local);
+    let opens = nav::opens(&item, listed, local);
     let content = &mut state.content;
     match opens {
         nav::Opens::Shows(thing, place) => {
@@ -404,13 +404,6 @@ pub(crate) fn open_file(
             content.focus = Area::Console;
             Vec::new()
         }
-        nav::Opens::Edit(worktree, file) => vec![Effect::StartTerminal(TerminalAsk {
-            place: Place::at(&environment, worktree),
-            runs: TerminalProgram::Neovim,
-            file: Some(file),
-            opening: Opening::Existing,
-            focus: true,
-        })],
         nav::Opens::Unavailable => vec![Effect::Notice(super::REMOTE_PREVIEW.into())],
         nav::Opens::Fold | nav::Opens::Draft(_) => Vec::new(),
     }
@@ -426,8 +419,6 @@ pub(crate) fn open_row(
     how: Option<Opening>,
     take_keys: bool,
 ) -> Vec<Effect> {
-    let work = state.hosts.work(item.environment());
-    let terminals = tree::terminals(work);
     let view = &mut state.tree;
     view.selected = Some(item.clone());
     let in_place = matches!(how, None | Some(Opening::Existing));
@@ -437,7 +428,7 @@ pub(crate) fn open_row(
         return Vec::new();
     }
     let local = state.hosts.is_local(item.environment());
-    let opens = nav::opens(&item, view.narrowed(item.environment()), terminals, local);
+    let opens = nav::opens(&item, view.narrowed(item.environment()), local);
     let toggles = unfolds || matches!(opens, nav::Opens::Fold);
     let content = &mut state.content;
     let show = |content: &mut super::ContentView, thing: Tab| match how {
@@ -454,14 +445,6 @@ pub(crate) fn open_row(
             }
             show(content, thing);
         }
-        nav::Opens::Edit(worktree, file) => effects.push(Effect::StartTerminal(TerminalAsk {
-            place: Place::at(item.environment(), worktree),
-            runs: TerminalProgram::Neovim,
-            file: Some(file),
-            opening: how.unwrap_or(Opening::Existing),
-            // A Neovim still starting takes the keys once it has.
-            focus: take_keys,
-        })),
         nav::Opens::Draft(worktree) => {
             let draft = draft_at(content, item.environment().clone(), worktree.clone());
             show(content, draft);

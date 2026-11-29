@@ -722,7 +722,7 @@ fn going_into_an_unfolded_worktree_s_row_opens_its_session() {
 }
 
 #[test]
-fn opening_a_file_s_row_starts_a_neovim_on_it() {
+fn opening_a_file_s_row_shows_it_in_the_editor_with_the_keys() {
     let file = Item::File {
         environment: here(),
         worktree: "/r".into(),
@@ -734,20 +734,8 @@ fn opening_a_file_s_row_starts_a_neovim_on_it() {
         how: Some(Opening::Tab),
         take_keys: true,
     });
-    assert_eq!(
-        run.last_effects()
-            .iter()
-            .filter(|e| matches!(e, Effect::StartTerminal(_)))
-            .cloned()
-            .collect::<Vec<_>>(),
-        [Effect::StartTerminal(TerminalAsk {
-            place: place("/r").unwrap(),
-            runs: TerminalProgram::Neovim,
-            file: Some("/r/a.rs".into()),
-            opening: Opening::Tab,
-            focus: true,
-        })]
-    );
+    assert_eq!(active(&run), Some(Tab::Editor(here(), "/r/a.rs".into())));
+    assert_eq!(run.state().content.focus, Area::Console);
 }
 
 #[test]
@@ -1126,20 +1114,12 @@ fn a_file_a_document_links_to_opens_by_its_kind_in_the_worktree_it_is_in() {
     assert_eq!(picture.state().content.place, place("/r/a"));
     let source = run().send(Msg::OpenFile(here(), "/r/a/src/main.rs".into()));
     assert_eq!(
-        source.last_effects(),
-        [Effect::StartTerminal(TerminalAsk {
-            place: place("/r/a").unwrap(),
-            runs: TerminalProgram::Neovim,
-            file: Some("/r/a/src/main.rs".into()),
-            opening: Opening::Existing,
-            focus: true,
-        })]
+        active(&source),
+        Some(Tab::Editor(here(), "/r/a/src/main.rs".into()))
     );
+    assert_eq!(source.state().content.place, place("/r/a"));
     let elsewhere = run().send(Msg::OpenFile(here(), "/tmp/notes/b.rs".into()));
-    assert!(elsewhere.last_effects().iter().any(|e| matches!(
-        e,
-        Effect::StartTerminal(TerminalAsk { place, .. }) if place.worktree == std::path::Path::new("/tmp/notes")
-    )));
+    assert_eq!(elsewhere.state().content.place, place("/tmp/notes"));
 }
 
 #[test]
@@ -1442,27 +1422,19 @@ fn a_kept_tab_of_what_the_terminal_host_took_comes_back_and_takes_what_stands_fo
     );
 }
 
-/// The work of a worktree `/r/a` with a session, and a Neovim by id 4 on
-/// `/r/a/README.md` when `editing`.
-fn document_work(editing: bool) -> Scenario {
-    let nvim = adroit_model::TerminalSession {
-        program: TerminalProgram::Neovim,
-        file: Some("/r/a/README.md".into()),
-        ..shell(4, "/r/a")
-    };
-    let listed = listed().session(session("a").cwd("/r/a"));
-    let listed = if editing {
-        listed.terminal(nvim)
-    } else {
-        listed
-    };
+/// The work of a worktree `/r/a` with a session.
+fn document_work() -> Scenario {
     Scenario::new()
         .send(opened(None))
-        .event(snapshot().listed(listed))
+        .event(snapshot().listed(listed().session(session("a").cwd("/r/a"))))
 }
 
 fn readme() -> Tab {
     Tab::Viewer(here(), "/r/a/README.md".into())
+}
+
+fn editing(path: &str) -> Tab {
+    Tab::Editor(here(), path.into())
 }
 
 fn edit() -> Msg {
@@ -1473,110 +1445,43 @@ fn focused_window(run: &Scenario) -> WindowId {
     run.state().content.windows.focused_window().unwrap()
 }
 
-fn terminals_seen(run: &Scenario) -> BTreeSet<u128> {
-    crate::settle::sight(run.state(), &here()).terminals
-}
-
 #[test]
-fn a_document_s_viewer_switches_in_its_window_to_the_neovim_on_it() {
-    let run = document_work(true).send(show(readme()));
+fn a_document_s_viewer_switches_in_its_window_to_the_editor_on_it_and_back() {
+    let run = document_work().send(show(readme()));
     let window = focused_window(&run);
-    let editing = run.send(edit());
-    assert_eq!(active(&editing), Some(Tab::Terminal(here(), 4)));
-    assert_eq!(focused_window(&editing), window);
-    assert_eq!(editing.state().content.windows.tabs().len(), 1);
-    assert_eq!(editing.state().content.focus, Area::Console);
-}
-
-#[test]
-fn a_document_with_no_neovim_starts_one_for_its_window_once() {
-    let run = document_work(false).send(show(readme()));
-    let window = focused_window(&run);
-    let asked = run.send(edit());
-    assert_eq!(
-        asked.last_effects(),
-        [Effect::StartTerminal(TerminalAsk {
-            place: place("/r/a").unwrap(),
-            runs: TerminalProgram::Neovim,
-            file: Some("/r/a/README.md".into()),
-            opening: Opening::InWindow(window),
-            focus: true,
-        })]
-    );
-    let again = asked.send(edit());
-    assert!(again.last_effects().is_empty());
-    let started = again.send(Msg::Show {
-        thing: Tab::Terminal(here(), 9),
-        place: place("/r/a"),
-        how: Some(Opening::InWindow(window)),
-    });
-    assert_eq!(active(&started), Some(Tab::Terminal(here(), 9)));
-    assert_eq!(started.state().content.windows.tabs().len(), 1);
-}
-
-#[test]
-fn a_neovim_started_after_its_window_moved_on_opens_beside_what_it_shows_now() {
-    let run = document_work(false).send(Msg::Show {
-        thing: readme(),
-        place: None,
-        how: Some(Opening::Existing),
-    });
-    let window = focused_window(&run);
-    let moved_on = run.send(edit()).send(Msg::Show {
-        thing: session_tab("a"),
-        place: None,
-        how: Some(Opening::InWindow(window)),
-    });
-    let started = moved_on.send(Msg::Show {
-        thing: Tab::Terminal(here(), 9),
-        place: place("/r/a"),
-        how: Some(Opening::InWindow(window)),
-    });
-    assert_eq!(
-        started.state().content.windows.shows(window),
-        Some(&session_tab("a"))
-    );
-    assert!(shown(&started).contains(&Tab::Terminal(here(), 9)));
-}
-
-#[test]
-fn a_neovim_that_could_not_start_lets_the_document_ask_for_one_again() {
-    let run = document_work(false).send(show(readme()));
-    let window = focused_window(&run);
-    let failed = run.send(edit()).send(Msg::TerminalFailed {
-        opening: Opening::InWindow(window),
-    });
+    let editing_it = run.send(edit());
+    assert_eq!(active(&editing_it), Some(editing("/r/a/README.md")));
     assert!(
-        failed
-            .send(edit())
+        !editing_it
             .last_effects()
             .iter()
-            .any(|e| matches!(e, Effect::StartTerminal(_)))
+            .any(|e| matches!(e, Effect::StartTerminal(_))),
+        "the editor is no terminal to start"
     );
+    assert_eq!(focused_window(&editing_it), window);
+    assert_eq!(editing_it.state().content.windows.tabs().len(), 1);
+    assert_eq!(editing_it.state().content.focus, Area::Console);
+    let back = editing_it.send(edit());
+    assert_eq!(active(&back), Some(readme()));
+    assert_eq!(focused_window(&back), window);
 }
 
 #[test]
-fn a_neovim_on_a_document_switches_back_to_its_viewer_and_runs_on_hidden() {
-    let run = document_work(true).send(show(Tab::Terminal(here(), 4)));
-    let viewing = run.send(edit());
-    assert_eq!(active(&viewing), Some(readme()));
-    assert_eq!(terminals_seen(&viewing), BTreeSet::from([4]));
-    let back = viewing.send(edit());
-    assert_eq!(active(&back), Some(Tab::Terminal(here(), 4)));
+fn the_editor_on_a_file_no_viewer_here_shows_stays_the_editor() {
+    let code = document_work()
+        .send(show(editing("/r/a/main.rs")))
+        .send(edit());
+    assert_eq!(active(&code), Some(editing("/r/a/main.rs")));
+    let remote = document_work()
+        .send(Msg::OnWorkMachine(here()))
+        .send(show(editing("/r/a/README.md")))
+        .send(edit());
+    assert_eq!(active(&remote), Some(editing("/r/a/README.md")));
 }
 
 #[test]
-fn a_hidden_neovim_is_let_go_once_its_window_closes() {
-    let closed = document_work(true)
-        .send(show(Tab::Terminal(here(), 4)))
-        .send(edit())
-        .send(Msg::Window(Action::WindowQuit));
-    assert!(terminals_seen(&closed).is_empty());
-}
-
-#[test]
-fn only_a_document_and_a_neovim_on_one_switch() {
-    let picture = document_work(true)
+fn only_a_text_file_s_viewer_and_the_editor_switch() {
+    let picture = document_work()
         .send(show(Tab::Viewer(here(), "/r/a/shot.png".into())))
         .send(edit());
     assert_eq!(
@@ -1584,8 +1489,29 @@ fn only_a_document_and_a_neovim_on_one_switch() {
         Some(Tab::Viewer(here(), "/r/a/shot.png".into()))
     );
     assert!(picture.last_effects().is_empty());
-    let session = document_work(true)
-        .send(show(session_tab("a")))
-        .send(edit());
+    let session = document_work().send(show(session_tab("a"))).send(edit());
     assert_eq!(active(&session), Some(session_tab("a")));
+}
+
+#[test]
+fn an_editor_that_quits_leaves_its_windows_on_the_file_s_viewer_or_closes_them() {
+    let quit = |run: Scenario, path: &str| {
+        run.send(Msg::EditorQuit {
+            environment: here(),
+            path: path.into(),
+        })
+    };
+    let document = quit(
+        document_work().send(show(editing("/r/a/README.md"))),
+        "/r/a/README.md",
+    );
+    assert_eq!(active(&document), Some(readme()));
+    let code = quit(
+        document_work()
+            .send(show(session_tab("a")))
+            .send(show(editing("/r/a/main.rs"))),
+        "/r/a/main.rs",
+    );
+    assert!(!shown(&code).contains(&editing("/r/a/main.rs")));
+    assert!(shown(&code).contains(&session_tab("a")));
 }

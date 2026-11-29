@@ -27,7 +27,7 @@ pub fn thing_name(tree: &Tree, terminals: &[TerminalSession], thing: &Tab) -> St
             .map(|s| s.name.clone())
             .unwrap_or_default(),
         Tab::Draft { .. } => "new session".into(),
-        Tab::Viewer(_, path) => file_name(path),
+        Tab::Viewer(_, path) | Tab::Editor(_, path) => file_name(path),
         Tab::Drawn { width, height, .. } => format!("Image {width} × {height}"),
         Tab::GitHub { number, .. } => format!("#{number}"),
     }

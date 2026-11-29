@@ -15,8 +15,6 @@ pub enum Opens {
     Fold,
     /// A window shows this, of this worktree.
     Shows(Tab, Option<Place>),
-    /// A Neovim to start on the file, in the worktree.
-    Edit(PathBuf, PathBuf),
     /// A session not started yet, in the worktree.
     Draft(PathBuf),
     /// A file of a work machine that only a viewer of this computer would
@@ -36,14 +34,12 @@ pub fn unfolds(item: &Item, folds: &Folds) -> bool {
     holds(item) && !folds.is_open(item)
 }
 
-/// What opening `item` shows: a file by its kind, in its viewer or in
-/// Neovim, the one already started on it if there is one; a worktree its
-/// first session, or else a new one. A Markdown document a Neovim is on opens
-/// that Neovim, whose window switches to the viewer. A pull request or an
-/// issue shows in a tab of its own, in its repository's checkout. A file of an environment
-/// not `local`, which the window's viewers cannot read, opens in Neovim when
-/// it is text and nowhere when it is not.
-pub fn opens(item: &Item, tree: &Tree, terminals: &[TerminalSession], local: bool) -> Opens {
+/// What opening `item` shows: a file by its kind, in its viewer or in the
+/// editor; a worktree its first session, or else a new one. A pull request
+/// or an issue shows in a tab of its own, in its repository's checkout. A
+/// file of an environment not `local`, which the window's viewers cannot
+/// read, opens in the editor when it is text and nowhere when it is not.
+pub fn opens(item: &Item, tree: &Tree, local: bool) -> Opens {
     match item {
         Item::Environment(_)
         | Item::Workspace(_, _)
@@ -68,18 +64,12 @@ pub fn opens(item: &Item, tree: &Tree, terminals: &[TerminalSession], local: boo
             dir: false,
         } => {
             let at = Some(Place::at(environment, worktree.clone()));
-            let editing = editing(terminals, path).next().map(|t| t.id);
-            let kind = crate::viewers::FileKind::of(path);
-            if let (Some(id), crate::viewers::FileKind::Markdown) = (editing, kind) {
-                Opens::Shows(Tab::Terminal(environment.clone(), id), at)
-            } else if kind.has_viewer() && local {
+            if crate::viewers::FileKind::of(path).has_viewer() && local {
                 Opens::Shows(Tab::Viewer(environment.clone(), path.clone()), at)
-            } else if !crate::viewers::is_text(path) {
-                Opens::Unavailable
-            } else if let Some(id) = editing {
-                Opens::Shows(Tab::Terminal(environment.clone(), id), at)
+            } else if crate::viewers::is_text(path) {
+                Opens::Shows(Tab::Editor(environment.clone(), path.clone()), at)
             } else {
-                Opens::Edit(worktree.clone(), path.clone())
+                Opens::Unavailable
             }
         }
         Item::Waiting(environment, id) | Item::Session(environment, id) => Opens::Shows(
@@ -90,7 +80,7 @@ pub fn opens(item: &Item, tree: &Tree, terminals: &[TerminalSession], local: boo
             Tab::Terminal(environment.clone(), *id),
             place_of(tree, item),
         ),
-        Item::Gathered(own) => opens(own, tree, terminals, local),
+        Item::Gathered(own) => opens(own, tree, local),
         Item::Worktree(environment, path) => {
             let p = Place::at(environment, path.clone());
             match sessions_in(tree, &p).first() {
@@ -111,8 +101,8 @@ fn editing<'a>(
         .filter(move |t| t.file.as_deref() == Some(path))
 }
 
-/// What a window shows of `item`: a file in its viewer or in any Neovim
-/// started on it.
+/// What a window shows of `item`: a file in its viewer, in the editor or in
+/// any Neovim started on it.
 pub fn stands_for(item: &Item, terminals: &[TerminalSession]) -> Vec<Tab> {
     match item {
         Item::Gathered(own) => stands_for(own, terminals),
@@ -125,9 +115,13 @@ pub fn stands_for(item: &Item, terminals: &[TerminalSession]) -> Vec<Tab> {
             path,
             dir: false,
             ..
-        } => std::iter::once(Tab::Viewer(environment.clone(), path.clone()))
-            .chain(editing(terminals, path).map(|t| Tab::Terminal(environment.clone(), t.id)))
-            .collect(),
+        } => [
+            Tab::Viewer(environment.clone(), path.clone()),
+            Tab::Editor(environment.clone(), path.clone()),
+        ]
+        .into_iter()
+        .chain(editing(terminals, path).map(|t| Tab::Terminal(environment.clone(), t.id)))
+        .collect(),
         _ => Vec::new(),
     }
 }
