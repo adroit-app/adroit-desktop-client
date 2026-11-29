@@ -301,7 +301,7 @@ impl Pane {
         F: std::future::Future<Output = Result<()>>,
         G: std::future::Future<Output = Result<T>>,
     {
-        let mut args = spawn_args(held_by(daemon, spawn)?);
+        let mut args = spawn_args(daemon, held_by(daemon, spawn)?);
         args.dims = Some(size.dims());
         let mut conn = daemon.window().await?;
         let info = conn.create_with(args).await?;

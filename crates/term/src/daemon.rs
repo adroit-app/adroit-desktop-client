@@ -295,7 +295,7 @@ impl Daemon {
 
     /// Start a session, returning its id.
     pub async fn spawn(&self, spawn: Spawn) -> Result<u128> {
-        Ok(self.ops().await?.spawn_session(spawn_args(spawn)).await?.id)
+        Ok(self.ops().await?.spawn_session(spawn_args(self, spawn)).await?.id)
     }
 
     /// End a session, hanging up its program.
@@ -455,7 +455,10 @@ impl Daemon {
 }
 
 /// What starts a session as the daemon takes it.
-pub(crate) fn spawn_args(spawn: Spawn) -> SpawnArgs {
+/// What starts `spawn` on `daemon`: in this process's environment on a daemon
+/// of this machine, in the daemon's own on one reached through a transport,
+/// whose machine this process's environment does not describe.
+pub(crate) fn spawn_args(daemon: &Daemon, spawn: Spawn) -> SpawnArgs {
     SpawnArgs {
         command: spawn.program,
         args: spawn.args,
@@ -467,7 +470,9 @@ pub(crate) fn spawn_args(spawn: Spawn) -> SpawnArgs {
             pixel_w: 0,
             pixel_h: 0,
         }),
-        env_base: felis_client_core::env_base::capture(),
+        env_base: (!daemon.forwarded)
+            .then(felis_client_core::env_base::capture)
+            .flatten(),
         tags: spawn.tags,
     }
 }
@@ -662,6 +667,14 @@ async fn rehydrated(conn: &mut Connection<ReadHalf, WriteHalf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_daemon_reached_through_a_transport_starts_programs_in_its_own_environment() {
+        let local = spawn_args(&Daemon::new("/tmp/felis.sock"), Spawn::default());
+        assert!(local.env_base.is_some_and(|base| !base.is_empty()));
+        let forwarded = spawn_args(&Daemon::forwarded("/tmp/felis.sock"), Spawn::default());
+        assert_eq!(forwarded.env_base, None);
+    }
 
     #[cfg(unix)]
     #[test]
