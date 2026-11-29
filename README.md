@@ -22,8 +22,9 @@ Enter the development shell with `nix develop` (or copy `.envrc.sample` to
 `.envrc` and `direnv allow`), then:
 
 ```sh
-just fmt   # format every source
-just ci    # everything CI runs: format check, lint, tests in the Neovim the app carries
+just fmt    # format every source
+just ci     # everything CI runs: format check, lint, tests in the Neovim the app carries
+just bundle # build Adroit.app in target/macos/, carrying Neovim, Adroit Server and the CLI
 cargo run -p adroit-desktop
 ```
 

@@ -1,0 +1,55 @@
+name: Package
+
+# What a GitHub Release carries, built the way the release builds it: with
+# rustup, outside Nix, from the version given, stamped first. ci.yml calls it
+# with a placeholder version, so the packaging runs before any release
+# depends on it; release.yml calls it with the tag.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to stamp, with or without a leading v.
+        type: string
+        default: 0.0.0-ci
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    # Started without caches, so nothing a pull request wrote can reach a
+    # published package.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: just
+      # Dioxus draws through WebKitGTK on Linux, as flake.nix provides it.
+      - name: Install the webview's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libssl-dev libxdo-dev pkg-config
+      - name: Package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="${VERSION#v}"
+          perl assets/release/stamp-version.pl "$version"
+          just package "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+          # A release attaches what it built; a pull request's only needs to
+          # stay while it is reviewed.
+          retention-days: ${{ inputs.version == '0.0.0-ci' && 3 || 30 }}

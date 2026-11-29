@@ -80,3 +80,8 @@ jobs:
           # The debug information of a Windows build fills the runner's disk
           # before both lint and tests have built.
           CARGO_PROFILE_DEV_DEBUG: "0"
+
+  # What the release builds, with a placeholder version, so a release is
+  # never the packaging's first run.
+  package:
+    uses: ./.github/workflows/package.yml

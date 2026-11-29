@@ -38,9 +38,31 @@ test-neovim nvim:
     ADROIT_NVIM={{ nvim }} just test
 
 # Everything CI runs, on every OS, the tests in the Neovim the app carries.
-ci: fmt-check lint
+ci: fmt-check lint stamp-check
     just test-neovim "$(assets/neovim/fetch.sh)/bin/nvim"
 
 # Write the references in docs/spec/reference/ from the code.
 references:
     cargo run -q -p adroit-client-core --example references
+
+# Fail when the release could not stamp its version over the placeholder.
+stamp-check:
+    tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT && cp Cargo.toml Cargo.lock "$tmp" && perl assets/release/stamp-version.pl 0.0.0-ci "$tmp"
+
+# Build Adroit.app for this machine in target/macos/, carrying Neovim, Adroit
+# Server and the Adroit CLI.
+bundle:
+    cargo build --release --locked -p adroit-desktop
+    assets/macos/bundle.sh
+
+# Build what a GitHub Release carries for this system in dist/: the disk image
+# on macOS, the tarball on Linux. Run outside the Nix shell, as the release
+# does, so nothing it ships refers into /nix/store.
+package version="0.0.0-ci":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --release --locked -p adroit-desktop
+    case "$(uname -s)" in
+    Darwin) assets/macos/bundle.sh && assets/macos/dmg.sh {{ version }} dist ;;
+    *) assets/release/tarball.sh {{ version }} dist ;;
+    esac

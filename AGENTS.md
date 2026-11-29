@@ -49,7 +49,7 @@ Run `just ci` before reporting a change as done. CI runs the same recipe.
 | `crates/term/` | the terminal host's client: screens, keys and pictures of the terminals a server keeps |
 | `crates/sys/` | what differs between operating systems |
 | `crates/adroit-desktop/` | the program that opens the window |
-| `assets/` | what the window carries: fonts, icons, themes, the Neovim release it bundles |
+| `assets/` | what the window carries: fonts, icons, themes, the Neovim release it bundles, the Adroit Server and CLI revisions it carries, and the scripts that package it |
 | `docs/` | concept, ADRs, specs |
 
 ## Language
