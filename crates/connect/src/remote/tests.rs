@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(unix)]
 use crate::Starter;
 use adroit_link::{Accepted, Pairing, PeerFile, Server};
 
