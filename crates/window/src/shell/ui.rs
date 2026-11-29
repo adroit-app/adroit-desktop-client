@@ -14,6 +14,7 @@ use dioxus::prelude::*;
 use super::local::Local;
 use crate::bridge::AppCtx;
 use crate::console::{Consoles, Hub, PromptNeovim, Reader, use_prompt_neovim, use_reader};
+use crate::editors::{Editors, use_editors};
 use crate::link::RemoteStatus;
 use crate::prompts;
 
@@ -26,6 +27,8 @@ pub(crate) struct Ui {
     /// The console read in a Neovim of its own, for Vim's moves, search,
     /// selection and yank, while the console says it is read.
     pub reader: Reader,
+    /// The Neovims files are edited in.
+    pub editors: Editors,
 }
 
 /// The window's handles, with the prompt's Neovim and the console's reader
@@ -122,12 +125,18 @@ pub(crate) fn use_ui(app: AppCtx, hub: Hub, local: Local) -> Ui {
         click_reader,
     };
     use_context_provider(|| consoles);
+    let editors = use_editors();
+    use_context_provider({
+        let editors = editors.clone();
+        move || editors
+    });
     let ui = Ui {
         app,
         hub,
         local,
         consoles,
         reader,
+        editors,
     };
     use_context_provider({
         let ui = ui.clone();
@@ -164,6 +173,16 @@ impl Ui {
     pub(crate) fn active_pane(&self) -> Option<Arc<Pane>> {
         let tab = self.app.active()?;
         self.hub.panes.borrow().get(&tab).cloned()
+    }
+
+    /// The editor's Neovim the focused window shows, once it runs.
+    pub(crate) fn active_editor(&self) -> Option<Arc<adroit_nvim::Embedded>> {
+        match self.app.active()? {
+            adroit_client_core::content::Tab::Editor(environment, path) => {
+                self.editors.get(&(environment, path))
+            }
+            _ => None,
+        }
     }
 }
 

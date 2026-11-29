@@ -16,6 +16,7 @@ adroit-model.workspace = true
 adroit-nvim.workspace = true
 adroit-protocol.workspace = true
 adroit-term.workspace = true
+async-trait.workspace = true
 arto-frontend = "0.46.0"
 arto-markdown = "0.46.0"
 dioxus = { version = "0.7.10", features = ["desktop"] }
@@ -36,6 +37,7 @@ objc2-foundation.workspace = true
 objc2-pdf-kit.workspace = true
 
 [dev-dependencies]
+adroit-link.workspace = true
 adroit-connect = { workspace = true, features = ["testing"] }
 adroit-model = { workspace = true, features = ["testing"] }
 adroit-protocol = { workspace = true, features = ["testing"] }

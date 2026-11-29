@@ -78,6 +78,13 @@ impl Link {
     pub(crate) fn remote(&self) -> Option<adroit_connect::Remote> {
         self.requests.remote()
     }
+    /// The server's files, renewed with each connection the link makes;
+    /// none while it is not connected.
+    pub(crate) fn files(
+        &self,
+    ) -> tokio::sync::watch::Receiver<Option<adroit_connect::files::Files>> {
+        self.requests.files()
+    }
     /// Whether the link reaches a server on a work machine rather than this
     /// computer's own.
     pub(crate) fn on_work_machine(&self) -> bool {

@@ -17,6 +17,7 @@ use super::window::{ContentWindow, WindowBorder, WindowDrop, window_strip};
 use crate::actions::Action;
 use crate::bridge::AppCtx;
 use crate::content::{Dir, DropAt, Tab, WindowId, thing_name};
+use crate::editors::EditorWindow;
 use crate::pictures::Gallery;
 use crate::viewers;
 use adroit_client_core::overlay::context_menu::Target;
@@ -158,6 +159,21 @@ pub(crate) fn ContentPanel(
                             gallery,
                             commands: viewer_command,
                             on_close: move |_| app.dispatch(Msg::Window(Action::WindowQuit)),
+                        }
+                    }
+                } else if let Tab::Editor(environment, path) = &shows {
+                    // Drawn the same focused or not, as a viewer is: the
+                    // Neovim is the window's whole body.
+                    let keys_here =
+                        focused && app.content.read().focus == crate::content::Area::Console;
+                    rsx! {
+                        EditorWindow {
+                            key: "{id}",
+                            environment: environment.clone(),
+                            path: path.clone(),
+                            focused: keys_here,
+                            cell_width,
+                            background: background.clone(),
                         }
                     }
                 } else if focused {

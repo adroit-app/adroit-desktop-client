@@ -64,7 +64,8 @@ impl Ui {
             .as_ref()
             .is_some_and(|n| n.state().mode().starts_with("insert"));
         Probe {
-            pane: pane.is_some(),
+            // The editor takes the keys in the console as a shell does.
+            pane: pane.is_some() || self.active_editor().is_some(),
             scrolls_itself: pane.as_ref().is_some_and(|p| p.takes_mouse()),
             reader,
             inserting,

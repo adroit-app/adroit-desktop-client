@@ -77,6 +77,36 @@ impl Ui {
         let prompts = self.consoles.prompts;
         let nvim = self.consoles.nvim.peek().clone();
         let mut frame = self.local.frame;
+        // The editor shown takes what a shell's pane would.
+        if matches!(
+            effect,
+            Effect::PaneKey(_)
+                | Effect::PaneScrollKey(_)
+                | Effect::PaneText { .. }
+                | Effect::PaneWheel(_)
+        ) && let Some(editor) = self.active_editor()
+        {
+            match effect {
+                Effect::PaneKey(key) | Effect::PaneScrollKey(key) => {
+                    if let Some(n) = notation(&key) {
+                        spawn(async move {
+                            let _ = editor.input(&n).await;
+                        });
+                    }
+                }
+                Effect::PaneText { text, pasted } => {
+                    spawn(async move {
+                        let _ = if pasted {
+                            editor.paste(&text).await
+                        } else {
+                            editor.type_text(&text).await
+                        };
+                    });
+                }
+                _ => {}
+            }
+            return;
+        }
         match effect {
             Effect::PaneKey(key) => {
                 if let Some(p) = self.active_pane() {

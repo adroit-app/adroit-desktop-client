@@ -3,6 +3,7 @@
 mod changes;
 
 use super::{Builds, Events, Link, Shown, Waiting, lock};
+use adroit_connect::files::Files;
 use adroit_connect::journal::{Journal, PromptContext, Record};
 use adroit_connect::work::Work;
 use adroit_connect::{Remote, Tunnel};
@@ -14,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,9 @@ struct Shared {
     work: std::sync::Mutex<Option<Arc<Work>>>,
     busy: AtomicBool,
     storage_failed: AtomicBool,
+    /// The server's files, on a stream of the connection the link holds;
+    /// none while it holds none.
+    files: watch::Sender<Option<Files>>,
 }
 
 impl Shared {
@@ -89,6 +93,7 @@ impl Shared {
             work: std::sync::Mutex::new(None),
             busy: AtomicBool::new(false),
             storage_failed: AtomicBool::new(false),
+            files: watch::Sender::new(None),
         })
     }
 }
@@ -108,6 +113,9 @@ impl Sender {
     }
     pub fn remote(&self) -> Option<Remote> {
         self.remote.clone()
+    }
+    pub fn files(&self) -> watch::Receiver<Option<Files>> {
+        self.shared.files.subscribe()
     }
     pub fn retry(&self) {
         self.shared.retry.notify_one();
@@ -441,6 +449,10 @@ impl Keep {
             }
         }
         self.shared.refresh_changes();
+        let files = Files::open(&tunnel.opener())
+            .inspect_err(|error| tracing::debug!(%error, "cannot open the file stream"))
+            .ok();
+        self.shared.files.send_replace(files);
         self.tunnel = Some(tunnel);
         Ok(connection)
     }
@@ -481,6 +493,7 @@ impl Keep {
                 }
             }
             self.shared.ready.store(false, Ordering::Release);
+            self.shared.files.send_replace(None);
             self.tunnel = None;
             let fatal = lock(&self.shared.status).problem.as_ref().is_some_and(|p| {
                 p.contains("identity or generation changed")
@@ -936,6 +949,10 @@ mod tests {
             .unwrap()
             .expect("told once the window was sent the work");
         assert!(matches!(events.recv().await, Some(Event::Welcome { .. })));
+        let mut files = link.files();
+        let first_files = files.borrow_and_update().clone().expect("a file stream");
+        answer_stat(server.stream().await);
+        assert_eq!(first_files.stat("/w/a").await, Ok(None));
         link.send(watch.clone());
         assert_eq!(kept.asked().await, watch);
         // The host replaced: the link connects again and says what the
@@ -945,6 +962,36 @@ mod tests {
         let mut again = Conversation::greeted(&mut server).await;
         assert!(matches!(again.asked().await, Request::Hello { .. }));
         assert_eq!(again.asked().await, watch);
+        // The connection made again carries a file stream of its own.
+        let renewed = tokio::time::timeout(
+            Duration::from_secs(10),
+            files.wait_for(|files| files.is_some()),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .clone()
+        .unwrap();
+        answer_stat(server.stream().await);
+        assert_eq!(renewed.stat("/w/a").await, Ok(None));
         serving.abort();
+    }
+
+    /// Answers each stat on the file stream `stream`: no file is there.
+    #[cfg(unix)]
+    fn answer_stat(mut stream: adroit_link::Stream) {
+        use adroit_protocol::{FileReply, FileRequest};
+        tokio::spawn(async move {
+            while let Ok(Some(bytes)) = stream.recv().await {
+                let FileRequest::Stat { id, .. } = serde_json::from_slice(&bytes).unwrap() else {
+                    panic!("only a stat is asked");
+                };
+                let reply = FileReply::Stat { id, stat: None };
+                stream
+                    .send(serde_json::to_vec(&reply).unwrap())
+                    .await
+                    .unwrap();
+            }
+        });
     }
 }

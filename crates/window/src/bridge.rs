@@ -430,6 +430,15 @@ impl AppCtx {
         self.links.peek().of(environment).clone()
     }
 
+    /// The file stream of each environment's link, as each renews it.
+    pub(crate) fn file_streams(&self) -> crate::buffers::Streams {
+        self.links
+            .peek()
+            .each()
+            .map(|(environment, link)| (environment.clone(), link.files()))
+            .collect()
+    }
+
     fn own_link(&self) -> Rc<Link> {
         self.links.peek().own().clone()
     }
