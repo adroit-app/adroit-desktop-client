@@ -10,6 +10,7 @@ pub mod completion;
 pub mod config;
 pub mod console;
 pub mod content;
+pub mod conversation;
 pub mod cursor;
 pub mod details;
 pub mod effect;
