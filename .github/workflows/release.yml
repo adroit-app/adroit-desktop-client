@@ -17,9 +17,14 @@ env:
 
 jobs:
   package:
-    uses: ./.github/workflows/package.yml
+    uses: ./.github/workflows/package.yml # zizmor: ignore[secrets-inherit]
     with:
       version: ${{ github.event.release.tag_name }}
+      sign: true
+    # A called workflow reads the secrets of the environment "release" only
+    # when they are inherited; they cannot be passed by name, as the caller
+    # has no environment to read them from.
+    secrets: inherit
 
   # One job owns the upload, so the checksums are of exactly what is attached.
   attach:

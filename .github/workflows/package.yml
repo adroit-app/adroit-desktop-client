@@ -11,6 +11,12 @@ on:
         description: The version to stamp, with or without a leading v.
         type: string
         default: 0.0.0-ci
+      # Signs Adroit.app by the release identity, kept in the secrets of the
+      # environment "release"; ad hoc otherwise. Every release is signed by
+      # the same one, so an update keeps what users let the app do.
+      sign:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +28,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
+    environment: ${{ inputs.sign && 'release' || '' }}
     timeout-minutes: 90
     # Started without caches, so nothing a pull request wrote can reach a
     # published package.
@@ -38,6 +45,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libssl-dev libxdo-dev pkg-config
+      - name: Import the release signing identity
+        if: inputs.sign && runner.os == 'macOS'
+        run: |
+          assets/macos/import-identity.sh "$RUNNER_TEMP/signing.keychain-db"
+          echo "ADROIT_SIGN_IDENTITY=Adroit Release" >>"$GITHUB_ENV"
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
       - name: Package
         env:
           VERSION: ${{ inputs.version }}

@@ -62,3 +62,17 @@ package version="0.0.0-ci":
     Darwin) assets/macos/bundle.sh && assets/macos/dmg.sh {{ version }} dist ;;
     *) assets/release/tarball.sh {{ version }} dist ;;
     esac
+
+# Make a new identity to sign the macOS app with, "Adroit Release", into a
+# new folder. The one releases are signed with is kept in 1Password; a new
+# one makes every user grant the app its permissions again.
+[macos]
+macos-make-identity folder:
+    assets/macos/make-identity.sh {{ folder }}
+
+# Import the identity releases sign with, given as MACOS_SIGNING_P12 and
+# MACOS_SIGNING_PASSWORD, into the login keychain, so `just bundle` signs
+# with it too.
+[macos]
+macos-import-identity:
+    assets/macos/import-identity.sh
