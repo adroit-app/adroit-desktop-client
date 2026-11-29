@@ -838,6 +838,7 @@ mod tests {
 
     /// What a server's work host says first: the hosts it runs, and that it
     /// takes changes.
+    #[cfg(unix)]
     fn hello() -> adroit_protocol::Hello {
         let instance = "a".repeat(32);
         let endpoint = |generation: &str, protocols: Vec<u32>| adroit_protocol::RemoteEndpoint {
@@ -862,11 +863,13 @@ mod tests {
     }
 
     /// One conversation with the window on a control stream.
+    #[cfg(unix)]
     struct Conversation {
         lines: tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
         write: tokio::io::WriteHalf<tokio::io::DuplexStream>,
     }
 
+    #[cfg(unix)]
     impl Conversation {
         /// The next control stream, greeted with the work host's hello.
         async fn greeted(server: &mut adroit_connect::testing::FakeServer) -> Self {
