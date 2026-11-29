@@ -62,7 +62,7 @@ enum RemoteSend {
 
 fn remote_send(shown: Option<&Tab>) -> RemoteSend {
     match shown {
-        Some(Tab::Session(_, _) | Tab::Draft { .. }) => RemoteSend::Here,
+        Some(Tab::Session(_, _) | Tab::Driven(_, _) | Tab::Draft { .. }) => RemoteSend::Here,
         None => RemoteSend::Scratch,
         Some(_) => RemoteSend::Kept,
     }

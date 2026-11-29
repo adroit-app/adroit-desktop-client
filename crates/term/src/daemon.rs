@@ -295,7 +295,12 @@ impl Daemon {
 
     /// Start a session, returning its id.
     pub async fn spawn(&self, spawn: Spawn) -> Result<u128> {
-        Ok(self.ops().await?.spawn_session(spawn_args(self, spawn)).await?.id)
+        Ok(self
+            .ops()
+            .await?
+            .spawn_session(spawn_args(self, spawn))
+            .await?
+            .id)
     }
 
     /// End a session, hanging up its program.

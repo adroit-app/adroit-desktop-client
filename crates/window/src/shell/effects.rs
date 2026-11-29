@@ -30,6 +30,12 @@ impl Ui {
             Effect::BringBack { environment, ids } => self.bring_back(environment, ids),
             Effect::LetGo { environment, ids } => self.let_go(environment, ids),
             Effect::StartTerminal(ask) => self.start_terminal(ask),
+            Effect::RunTui {
+                environment,
+                session,
+                dir,
+                command,
+            } => self.run_tui(environment, session, dir, command),
             Effect::OpenLogin {
                 environment,
                 profile,

@@ -11,7 +11,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 [[package]]
 name = "adroit-client-core"
 version = "0.0.0"
-source = "git+https://github.com/adroit-app/adroit-client-core?rev=dd254cd258348b94615b57528b481289ce5c6227#dd254cd258348b94615b57528b481289ce5c6227"
+source = "git+https://github.com/adroit-app/adroit-client-core?rev=195e735ac53445e670b529c2142fca73e628dc80#195e735ac53445e670b529c2142fca73e628dc80"
 dependencies = [
  "adroit-model",
  "adroit-protocol",

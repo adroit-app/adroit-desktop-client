@@ -10,7 +10,7 @@ license = "MIT"
 repository = "https://github.com/adroit-app/adroit-desktop-client"
 
 [workspace.dependencies]
-adroit-client-core = { git = "https://github.com/adroit-app/adroit-client-core", rev = "dd254cd258348b94615b57528b481289ce5c6227" }
+adroit-client-core = { git = "https://github.com/adroit-app/adroit-client-core", rev = "195e735ac53445e670b529c2142fca73e628dc80" }
 adroit-connect = { path = "crates/connect", version = "0.0.0" }
 adroit-window = { path = "crates/window", version = "0.0.0" }
 adroit-nvim = { path = "crates/nvim", version = "0.0.0" }

@@ -39,6 +39,9 @@ pub(crate) fn row_tip(item: &Item) -> &'static str {
             "A worktree: a checkout of the repository, on a branch of its own. A click folds or unfolds it; Enter or l unfolds it while folded, else opens its session; n starts a session in it, s a shell"
         }
         Item::Session(_, _) | Item::Waiting(_, _) => "A session. Enter opens it",
+        Item::Driven(..) => {
+            "A session Adroit drives through its agent's protocol and draws from its events. Enter opens it"
+        }
         Item::Terminal(_, _) => {
             "A terminal adroit runs. Enter shows it; closing its tab leaves it running"
         }
@@ -346,6 +349,16 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
                 s.map(|s| glyph(context.completions.read().state(&s))),
             )
         }
+        Item::Driven(environment, _, id) => {
+            let driven = app.driven.read();
+            let session = driven.get(environment, id);
+            (
+                "",
+                session.map(|d| d.title()).unwrap_or_else(|| id.clone()),
+                session.map(|d| d.summary.agent.clone()).unwrap_or_default(),
+                session.map(|d| glyph(&d.state())),
+            )
+        }
         Item::Terminal(_, id) => {
             let terminal = t.terminal(*id).map(|(_, _, s)| s);
             let name = terminal.map(|s| s.name.clone()).unwrap_or_default();
@@ -395,6 +408,9 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
         Item::Session(environment, id) => {
             content_now.tabs_showing(&Tab::Session(environment.clone(), id.clone()))
         }
+        Item::Driven(environment, _, id) => {
+            content_now.tabs_showing(&Tab::Driven(environment.clone(), id.clone()))
+        }
         Item::Terminal(environment, id) => {
             content_now.tabs_showing(&Tab::Terminal(environment.clone(), *id))
         }
@@ -414,6 +430,11 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
     let kind = match &own {
         Item::Session(environment, id)
             if shows == Some(Tab::Session(environment.clone(), id.clone())) =>
+        {
+            format!("{kind} shown")
+        }
+        Item::Driven(environment, _, id)
+            if shows == Some(Tab::Driven(environment.clone(), id.clone())) =>
         {
             format!("{kind} shown")
         }

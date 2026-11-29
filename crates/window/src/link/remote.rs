@@ -8,7 +8,7 @@ use adroit_connect::journal::{Journal, PromptContext, Record};
 use adroit_connect::work::Work;
 use adroit_connect::{Remote, Tunnel};
 use adroit_protocol::conversation::Connection;
-use adroit_protocol::{Answer, Ask, Event, RemoteInfo, Request, SPOKEN, Told};
+use adroit_protocol::{Answer, Ask, Event, RemoteInfo, Request, SPOKEN, SessionsReply, Told};
 use changes::Command;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -65,6 +65,12 @@ struct Shared {
     told: mpsc::Sender<Event>,
     journal: std::sync::Mutex<Option<Arc<Journal>>>,
     work: std::sync::Mutex<Option<Arc<Work>>>,
+    /// What opens streams on the link while it is connected.
+    opener: std::sync::Mutex<Option<adroit_connect::streams::Opener>>,
+    /// Where what the server says of the sessions it drives goes, and the
+    /// end the window takes it from.
+    sessions: mpsc::UnboundedSender<SessionsReply>,
+    listed: std::sync::Mutex<Option<mpsc::UnboundedReceiver<SessionsReply>>>,
     busy: AtomicBool,
     storage_failed: AtomicBool,
     /// The server's files, on a stream of the connection the link holds;
@@ -74,6 +80,7 @@ struct Shared {
 
 impl Shared {
     fn new(host: String, told: mpsc::Sender<Event>, retryable: bool) -> Arc<Self> {
+        let (sessions, listed) = mpsc::unbounded_channel();
         Arc::new(Self {
             ready: AtomicBool::new(false),
             input: adroit_term::InputPermission::closed(),
@@ -91,6 +98,9 @@ impl Shared {
             told,
             journal: std::sync::Mutex::new(None),
             work: std::sync::Mutex::new(None),
+            opener: std::sync::Mutex::new(None),
+            sessions,
+            listed: std::sync::Mutex::new(Some(listed)),
             busy: AtomicBool::new(false),
             storage_failed: AtomicBool::new(false),
             files: watch::Sender::new(None),
@@ -116,6 +126,12 @@ impl Sender {
     }
     pub fn files(&self) -> watch::Receiver<Option<Files>> {
         self.shared.files.subscribe()
+    }
+    pub fn opener(&self) -> Option<adroit_connect::streams::Opener> {
+        lock(&self.shared.opener).clone()
+    }
+    pub fn take_sessions(&self) -> Option<mpsc::UnboundedReceiver<SessionsReply>> {
+        lock(&self.shared.listed).take()
     }
     pub fn retry(&self) {
         self.shared.retry.notify_one();
@@ -453,8 +469,30 @@ impl Keep {
             .inspect_err(|error| tracing::debug!(%error, "cannot open the file stream"))
             .ok();
         self.shared.files.send_replace(files);
+        self.list_sessions(tunnel.opener());
         self.tunnel = Some(tunnel);
         Ok(connection)
+    }
+    /// The streams of this connection opened by `opener`, and the sessions
+    /// the server drives listed on it, until the connection goes.
+    fn list_sessions(&self, opener: adroit_connect::streams::Opener) {
+        let sessions = adroit_connect::streams::sessions(&opener);
+        *lock(&self.shared.opener) = Some(opener);
+        let mut sessions = match sessions {
+            Ok(sessions) => sessions,
+            Err(error) => {
+                tracing::debug!(%error, "the sessions the server drives cannot be listed");
+                return;
+            }
+        };
+        let told = self.shared.sessions.clone();
+        tokio::spawn(async move {
+            while let Ok(Some(reply)) = sessions.next().await {
+                if told.send(reply).is_err() {
+                    break;
+                }
+            }
+        });
     }
     async fn run(mut self) {
         let mut shown = Shown::default();
@@ -462,6 +500,7 @@ impl Keep {
         loop {
             self.shared.ready.store(false, Ordering::Release);
             *lock(&self.shared.work) = None;
+            *lock(&self.shared.opener) = None;
             self.shared.refresh_changes();
             // One that keeps failing stays shown offline while it is tried.
             if failures < OFFLINE_AFTER {
@@ -601,6 +640,7 @@ impl Keep {
         self.shared.input.set(false);
         self.shared.ready.store(false, Ordering::Release);
         *lock(&self.shared.work) = None;
+        *lock(&self.shared.opener) = None;
         self.shared.refresh_changes();
         self.phase(Phase::Reconnecting, None);
         for asked in pending.keys() {
@@ -951,7 +991,7 @@ mod tests {
         assert!(matches!(events.recv().await, Some(Event::Welcome { .. })));
         let mut files = link.files();
         let first_files = files.borrow_and_update().clone().expect("a file stream");
-        answer_stat(server.stream().await);
+        answer_stat(file_stream(&mut server).await);
         assert_eq!(first_files.stat("/w/a").await, Ok(None));
         link.send(watch.clone());
         assert_eq!(kept.asked().await, watch);
@@ -972,9 +1012,21 @@ mod tests {
         .unwrap()
         .clone()
         .unwrap();
-        answer_stat(server.stream().await);
+        answer_stat(file_stream(&mut server).await);
         assert_eq!(renewed.stat("/w/a").await, Ok(None));
         serving.abort();
+    }
+
+    /// The next file stream a client opened on `server`, past the others a
+    /// connection opens beside it.
+    #[cfg(unix)]
+    async fn file_stream(server: &mut adroit_connect::testing::FakeServer) -> adroit_link::Stream {
+        loop {
+            let stream = server.stream().await;
+            if stream.name() == "file" {
+                return stream;
+            }
+        }
     }
 
     /// Answers each stat on the file stream `stream`: no file is there.

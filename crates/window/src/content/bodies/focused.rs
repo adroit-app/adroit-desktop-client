@@ -112,6 +112,12 @@ pub(crate) fn FocusedBody() -> Element {
             .find(|s| s.id == *n)
             .map(|s| s.name.clone())
             .unwrap_or_default(),
+        Some(Tab::Driven(environment, id)) => app
+            .driven
+            .read()
+            .get(environment, id)
+            .map(|d| d.title())
+            .unwrap_or_else(|| id.clone()),
         Some(Tab::Draft { .. }) => "new session".into(),
         Some(Tab::Viewer(_, path) | Tab::Editor(_, path)) => file_name(path),
         Some(Tab::Drawn { width, height, .. }) => format!("Image {width} × {height}"),
@@ -181,6 +187,13 @@ pub(crate) fn FocusedBody() -> Element {
                             let tab = tab.clone();
                             move |options| app.dispatch(Msg::DraftOptions { tab: Some(tab.clone()), options })
                         },
+                    }
+                },
+                (Some(Tab::Driven(environment, id)), _) => rsx! {
+                    crate::conversation::ConversationView {
+                        environment: environment.clone(),
+                        id: id.clone(),
+                        focused: area == Area::Console,
                     }
                 },
                 (Some(_), true) if reading => rsx! {

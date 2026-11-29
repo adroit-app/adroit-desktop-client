@@ -153,10 +153,14 @@ mod tests {
         let listed = SessionsReply::Listed {
             sessions: vec![summary.clone()],
         };
-        far.send(serde_json::to_vec(&listed).unwrap()).await.unwrap();
+        far.send(serde_json::to_vec(&listed).unwrap())
+            .await
+            .unwrap();
         assert_eq!(sessions.next().await.unwrap(), Some(listed));
         let changed = SessionsReply::Changed { session: summary };
-        far.send(serde_json::to_vec(&changed).unwrap()).await.unwrap();
+        far.send(serde_json::to_vec(&changed).unwrap())
+            .await
+            .unwrap();
         assert_eq!(sessions.next().await.unwrap(), Some(changed));
     }
 

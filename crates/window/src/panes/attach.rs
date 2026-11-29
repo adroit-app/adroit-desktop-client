@@ -31,6 +31,7 @@ fn kept_id(tab: &Tab) -> Option<u128> {
         Tab::Session(_, id) => sessions::id_of(id),
         Tab::Terminal(_, id) => Some(*id),
         Tab::Draft { .. }
+        | Tab::Driven(_, _)
         | Tab::Viewer(_, _)
         | Tab::Editor(_, _)
         | Tab::Drawn { .. }
@@ -250,6 +251,7 @@ fn keep_listed<P>(
         Tab::Session(_, id) => sessions.contains(id) || live(pane),
         Tab::Terminal(_, id) => terminals.contains(id) || live(pane),
         Tab::Draft { .. }
+        | Tab::Driven(_, _)
         | Tab::Viewer(_, _)
         | Tab::Editor(_, _)
         | Tab::Drawn { .. }

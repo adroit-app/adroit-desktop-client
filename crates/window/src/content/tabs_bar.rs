@@ -60,13 +60,18 @@ pub(super) fn TabsBar(
                             .is_some_and(|o| o.permissions == AgentPermissions::ReadOnly);
                         (None, session_mark(reader))
                     }
+                    Tab::Driven(environment, id) => (
+                        app.driven.read().get(environment, id).map(|d| d.state()),
+                        None,
+                    ),
                     Tab::Terminal(_, _)
                     | Tab::Viewer(_, _)
                     | Tab::Editor(_, _)
                     | Tab::Drawn { .. }
                     | Tab::GitHub { .. } => (None, None),
                 };
-                let name = tree_view::github_title(work, &shows)
+                let name = crate::content::driven_title(app, &shows)
+                    .or_else(|| tree_view::github_title(work, &shows))
                     .unwrap_or_else(|| thing_name(t, terms, &shows));
                 let code = thing_code(t, &shows);
                 (

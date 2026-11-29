@@ -67,6 +67,17 @@ impl Link {
     pub(crate) fn daemon(&self) -> adroit_term::Daemon {
         self.daemon.clone()
     }
+    /// What opens streams on the link, none while it is not connected.
+    pub(crate) fn opener(&self) -> Option<adroit_connect::streams::Opener> {
+        self.requests.opener()
+    }
+    /// What the server says of the sessions it drives, on every connection
+    /// the link makes; taken once.
+    pub(crate) fn take_sessions(
+        &self,
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<adroit_protocol::SessionsReply>> {
+        self.requests.take_sessions()
+    }
     /// What the programs the link reaches last said they are built as.
     pub(crate) fn builds(&self) -> Builds {
         lock(&self.builds).clone()

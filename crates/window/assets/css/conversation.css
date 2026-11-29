@@ -1,0 +1,44 @@
+.conversation { position: absolute; inset: 0; bottom: var(--composer, 0px); display: flex; flex-direction: column; color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.55; }
+.conversation > .parts { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.conversation .empty { color: var(--text-3); padding: 24px 0; text-align: center; }
+.conversation .part { border-left: 2px solid transparent; padding: 4px 10px; border-radius: 4px; }
+.conversation .part.at { border-left-color: var(--line-strong); background: var(--raised); }
+.conversation.focused .part.at { border-left-color: var(--focus-line); }
+.conversation .who { display: block; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.conversation .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation .message.user .text { color: var(--text-2); }
+.conversation .thinking { color: var(--text-3); font-size: 12px; }
+.conversation .code { position: relative; margin: 4px 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.conversation .code.at { border-color: var(--focus-line); }
+.conversation .code .language { position: absolute; right: 6px; top: 2px; font-size: 10px; color: var(--text-4); }
+.conversation pre { margin: 0; padding: 6px 8px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation .image { max-width: 100%; max-height: 320px; border-radius: 4px; margin-top: 4px; }
+.conversation .streaming { color: var(--run); }
+.conversation .turn { font-size: 11px; color: var(--text-4); border-top: 1px solid var(--line); border-radius: 0; padding-top: 2px; }
+.conversation .turn.running { color: var(--run); }
+.conversation .turn.failed { color: var(--fail); }
+.conversation .tool .call { font-family: var(--mono); font-size: 12px; display: flex; gap: 8px; }
+.conversation .tool .name { color: var(--coord); flex: none; }
+.conversation .tool .input { color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation .tool.running .name { color: var(--run); }
+.conversation .tool.failed .name { color: var(--fail); }
+.conversation .tool .output { color: var(--text-3); max-height: 16em; overflow: hidden; }
+.conversation .tool .more { font-size: 11px; color: var(--text-4); padding-left: 8px; }
+.conversation .diff .path { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+.conversation .ask.open { background: var(--wait-tint-soft); }
+.conversation .ask .question { white-space: pre-wrap; }
+.conversation .ask .keys { font-family: var(--mono); font-size: 11px; color: var(--wait); margin-top: 2px; }
+.conversation .ask .answer { font-size: 12px; color: var(--text-3); }
+.conversation .other { padding-top: 0; padding-bottom: 0; }
+.conversation .other .what { font-family: var(--mono); font-size: 11px; color: var(--text-4); }
+.conversation .other pre { color: var(--text-4); max-height: 16em; overflow: auto; }
+.conversation > .foot { flex: none; padding: 0 16px 6px; display: flex; flex-direction: column; gap: 2px; }
+.conversation > .foot:empty { display: none; }
+.conversation .plan { border-top: 1px solid var(--line); padding-top: 4px; font-size: 12px; color: var(--text-2); }
+.conversation .plan .item::before { content: "○ "; color: var(--text-4); }
+.conversation .plan .item.doing::before { content: "◐ "; color: var(--run); }
+.conversation .plan .item.done { color: var(--text-4); text-decoration: line-through; }
+.conversation .plan .item.done::before { content: "● "; color: var(--done); }
+.conversation .queued { font-size: 12px; color: var(--text-3); }
+.conversation .held { font-size: 12px; color: var(--wait); }
+.conversation .line { font-family: var(--mono); font-size: 12px; background: var(--panel); border: 1px solid var(--focus-border); border-radius: 4px; padding: 2px 8px; }

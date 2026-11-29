@@ -45,6 +45,7 @@ pub(super) fn window_strip(
     settings: &adroit_client_core::settings::Settings,
     shows: &Tab,
     title: Option<String>,
+    driven: Option<State>,
 ) -> Strip {
     let session = match shows {
         Tab::Session(_, id) => nav::find(tree, id).map(|(_, s)| s),
@@ -56,6 +57,7 @@ pub(super) fn window_strip(
                 .map(|s| completions.state(s).clone())
                 .unwrap_or_default(),
         ),
+        Tab::Driven(..) => StripMark::State(driven.unwrap_or_default()),
         Tab::Terminal(_, id) => StripMark::Terminal(runs_of(terminals, *id)),
         Tab::Draft { .. } => StripMark::Draft,
         Tab::GitHub { .. } => StripMark::File(

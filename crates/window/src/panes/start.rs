@@ -7,9 +7,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use adroit_client_core::content::{Area, Tab, TerminalAsk, file_name};
+use adroit_client_core::content::{Area, Opening, Tab, TerminalAsk, file_name};
 use adroit_client_core::msg::Msg;
 use adroit_client_core::prompt::send::Start;
+use adroit_client_core::tree::Place;
 use adroit_model::naming::{fresh_name, label_from};
 use adroit_protocol::{Answer, Ask, HostPath, Request, SessionStart, TerminalStart};
 use adroit_term::{Pane, Size};
@@ -174,6 +175,81 @@ impl Ui {
             if take_keys {
                 app.dispatch(Msg::Focus(Area::Console));
             }
+        });
+    }
+
+    /// Run `command` in `dir` in a terminal of `environment`'s server and
+    /// show it with the keys: the agent's own TUI of the session `session`,
+    /// which goes back to its driver once the terminal ends.
+    pub(crate) fn run_tui(
+        &self,
+        environment: EnvironmentId,
+        session: String,
+        dir: PathBuf,
+        command: Vec<String>,
+    ) {
+        let app = self.app;
+        let hub = self.hub.clone();
+        let size = *self.local.console_size.peek();
+        let failed = {
+            let environment = environment.clone();
+            let session = session.clone();
+            move |error: String| {
+                app.dispatch(Msg::TuiFailed {
+                    environment: environment.clone(),
+                    session: session.clone(),
+                    error,
+                })
+            }
+        };
+        let mut words = command.into_iter();
+        let Some(program) = words.next() else {
+            failed("the server named no command".into());
+            return;
+        };
+        let spawn_tui = adroit_term::Spawn {
+            program,
+            args: words.collect(),
+            cwd: dir.clone(),
+            env: Vec::new(),
+            tags: Vec::new(),
+            cols: size.cols,
+            rows: size.rows,
+        };
+        spawn(async move {
+            let daemon = hub.daemon(&environment);
+            let id = match daemon.spawn(spawn_tui).await {
+                Ok(id) => id,
+                Err(error) => return failed(error.to_string()),
+            };
+            let tab = Tab::Terminal(environment.clone(), id);
+            let palette = hub.palette.peek().clone();
+            let wake = hub.wake.clone();
+            let woken = tab.clone();
+            let pane = Pane::attach(&daemon, id, size, &palette, move || {
+                let _ = wake.send(woken.clone());
+            })
+            .await;
+            let pane = match pane {
+                Ok(pane) => pane,
+                Err(error) => {
+                    let _ = daemon.end(id).await;
+                    return failed(error.to_string());
+                }
+            };
+            hub.panes.borrow_mut().insert(tab.clone(), Arc::new(pane));
+            tell_live(app, &hub);
+            app.dispatch(Msg::TuiOpened {
+                environment: environment.clone(),
+                session: session.clone(),
+                terminal: id,
+            });
+            app.dispatch(Msg::Show {
+                thing: tab,
+                place: Some(Place::at(&environment, dir)),
+                how: Some(Opening::Existing),
+            });
+            app.dispatch(Msg::Focus(Area::Console));
         });
     }
 

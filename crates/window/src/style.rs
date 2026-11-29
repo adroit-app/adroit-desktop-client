@@ -25,6 +25,7 @@ pub const CSS: &str = concat!(
     include_str!("../assets/css/tree.css"),
     include_str!("../assets/css/content.css"),
     include_str!("../assets/css/console.css"),
+    include_str!("../assets/css/conversation.css"),
     include_str!("../assets/css/prompt.css"),
     include_str!("../assets/css/details.css"),
     include_str!("../assets/css/footer.css"),

@@ -94,8 +94,23 @@ pub(crate) fn ContentPanel(
                 let focused = Some(id) == focused_window;
                 let marked = Some(id) == marked_window;
                 let settings = &app.config.read().settings;
-                let title = tree_view::github_title(work, &shows);
-                let strip = window_strip(t, terms, &completions.read(), settings, &shows, title);
+                let title = super::driven_title(app, &shows)
+                    .or_else(|| tree_view::github_title(work, &shows));
+                let state = match &shows {
+                    Tab::Driven(environment, id) => {
+                        app.driven.read().get(environment, id).map(|d| d.state())
+                    }
+                    _ => None,
+                };
+                let strip = window_strip(
+                    t,
+                    terms,
+                    &completions.read(),
+                    settings,
+                    &shows,
+                    title,
+                    state,
+                );
                 // A viewer is drawn the same focused or not, so it keeps its
                 // zoom, page and playback as the focus moves.
                 let body = if let Tab::Viewer(environment, path) = &shows {
@@ -174,6 +189,15 @@ pub(crate) fn ContentPanel(
                             focused: keys_here,
                             cell_width,
                             background: background.clone(),
+                        }
+                    }
+                } else if let (Tab::Driven(environment, session), false) = (&shows, focused) {
+                    rsx! {
+                        crate::conversation::ConversationView {
+                            key: "{id}",
+                            environment: environment.clone(),
+                            id: session.clone(),
+                            focused: false,
                         }
                     }
                 } else if focused {

@@ -77,6 +77,7 @@ pub fn sections() -> Vec<Section> {
             entries: vec![
                 Run(Action::SessionNew),
                 Run(Action::SessionScratch),
+                Run(Action::SessionDrive),
                 Run(Action::SessionProfileNext),
                 Run(Action::SessionProfilePrev),
                 Run(Action::SessionPick),
@@ -95,6 +96,8 @@ pub fn sections() -> Vec<Section> {
                 Run(Action::WindowOpen),
                 Run(Action::WindowClose),
                 Separator,
+                Run(Action::SessionInterrupt),
+                Run(Action::SessionTui),
                 Run(Action::SessionRename),
                 Run(Action::SessionStop),
             ],

@@ -123,6 +123,10 @@ pub(crate) struct AppCtx {
     pub(crate) overlays: Signal<Overlays>,
     pub(crate) console: Signal<ConsoleView>,
     pub(crate) prompt: Signal<PromptView>,
+    /// The sessions the servers drive through their agents' protocols.
+    pub(crate) driven: Signal<adroit_client_core::driven::DrivenView>,
+    /// The stream of each of those the window sends to.
+    driven_streams: CopyValue<crate::driven::Streams>,
     pub(crate) drafts_ready: Signal<bool>,
     /// What the window knows of each profile's login.
     pub(crate) logins: Signal<crate::logins::Logins>,
@@ -236,6 +240,8 @@ pub(crate) fn use_app() -> AppCtx {
             overlays: Signal::new(view.overlays.clone()),
             console: Signal::new(view.console.clone()),
             prompt: Signal::new(view.prompt.clone()),
+            driven: Signal::new(view.driven.clone()),
+            driven_streams: CopyValue::new(Default::default()),
             drafts_ready: Signal::new(false),
             logins: Signal::new(Default::default()),
             remotes: Signal::new(BTreeMap::new()),
@@ -290,6 +296,9 @@ impl AppCtx {
     /// as long as `link` is the window's link to it.
     fn listen(&self, environment: EnvironmentId, mut events: Events, link: &Rc<Link>) {
         let app = *self;
+        as_from(self.scope, || {
+            crate::driven::listen(app, environment.clone(), link)
+        });
         let link = Rc::downgrade(link);
         as_from(self.scope, || {
             spawn(async move {
@@ -437,6 +446,15 @@ impl AppCtx {
             .each()
             .map(|(environment, link)| (environment.clone(), link.files()))
             .collect()
+    }
+
+    /// The link to `environment`, as [`AppCtx::link_of`] gives it.
+    pub(crate) fn link_in(&self, environment: &EnvironmentId) -> Rc<Link> {
+        self.link_of(environment)
+    }
+
+    pub(crate) fn driven_streams(&self) -> CopyValue<crate::driven::Streams> {
+        self.driven_streams
     }
 
     fn own_link(&self) -> Rc<Link> {
@@ -687,6 +705,7 @@ impl AppCtx {
         set_changed(self.overlays, &view.overlays);
         set_changed(self.console, &view.console);
         set_changed(self.prompt, &view.prompt);
+        set_changed(self.driven, &view.driven);
     }
 
     /// Bring the Settings window forward on the work settings of
@@ -1139,7 +1158,18 @@ impl AppCtx {
             | Effect::RestartDaemon(_)
             | Effect::BringBack { .. }
             | Effect::LetGo { .. }
+            | Effect::RunTui { .. }
             | Effect::TypeInto { .. }) => self.hand(effect),
+            Effect::Drive {
+                environment,
+                session,
+                request,
+            } => crate::driven::drive(*self, environment, session, request),
+            Effect::Follow {
+                environment,
+                session,
+                from,
+            } => crate::driven::follow(*self, environment, session, from),
             Effect::Perform(action) => self.perform(action, None),
             Effect::PerformKey(action, key) => self.perform(action, Some(key)),
             Effect::AskInputAfter(after) => self.later(after, Msg::AskInput),
