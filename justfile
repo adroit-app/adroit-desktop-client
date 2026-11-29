@@ -40,3 +40,7 @@ test-neovim nvim:
 # Everything CI runs, on every OS, the tests in the Neovim the app carries.
 ci: fmt-check lint
     just test-neovim "$(assets/neovim/fetch.sh)/bin/nvim"
+
+# Write the references in docs/spec/reference/ from the code.
+references:
+    cargo run -q -p adroit-client-core --example references
