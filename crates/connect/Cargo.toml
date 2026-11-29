@@ -1,0 +1,29 @@
+[package]
+name = "adroit-connect"
+description = "The servers the window is linked to, one Adroit Link connection each, and the changes it sent them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+adroit-sys.workspace = true
+adroit-link.workspace = true
+adroit-model.workspace = true
+adroit-protocol.workspace = true
+adroit-term.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml.workspace = true
+libc.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+adroit-connect = { workspace = true, features = ["testing"] }
+
+[features]
+# Servers for other crates' tests to link to.
+testing = []

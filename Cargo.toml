@@ -11,14 +11,16 @@ repository = "https://github.com/adroit-app/adroit-desktop-client"
 
 [workspace.dependencies]
 adroit-client-core = { path = "crates/client-core", version = "0.0.0" }
+adroit-connect = { path = "crates/connect", version = "0.0.0" }
+adroit-window = { path = "crates/window", version = "0.0.0" }
 adroit-nvim = { path = "crates/nvim", version = "0.0.0" }
 adroit-sys = { path = "crates/sys", version = "0.0.0" }
 adroit-term = { path = "crates/term", version = "0.0.0" }
 
 # The contract every Adroit server and client speaks.
-adroit-link = { git = "https://github.com/adroit-app/adroit-link", rev = "9503f37c3e1f01ce6074edd1db559a7cf1bcd264" }
-adroit-model = { git = "https://github.com/adroit-app/adroit-link", rev = "9503f37c3e1f01ce6074edd1db559a7cf1bcd264" }
-adroit-protocol = { git = "https://github.com/adroit-app/adroit-link", rev = "9503f37c3e1f01ce6074edd1db559a7cf1bcd264" }
+adroit-link = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
+adroit-model = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
+adroit-protocol = { git = "https://github.com/adroit-app/adroit-link", rev = "fa55f6decdd8898dabb874268e7373055c18958a" }
 
 felis-vt = { git = "https://github.com/felis-terminal/felis", rev = "310c07ec7d1c63465d96395408dfa8812d184e49" }
 felis-grid = { git = "https://github.com/felis-terminal/felis", rev = "310c07ec7d1c63465d96395408dfa8812d184e49" }
