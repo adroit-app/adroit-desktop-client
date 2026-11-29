@@ -125,10 +125,23 @@ pub(crate) fn use_ui(app: AppCtx, hub: Hub, local: Local) -> Ui {
         click_reader,
     };
     use_context_provider(|| consoles);
-    let editors = use_editors();
+    let editors = use_editors(hub.palette);
     use_context_provider({
         let editors = editors.clone();
         move || editors
+    });
+    // The editors running are told as the theme changes; one started later
+    // starts in the theme of then.
+    use_effect({
+        let (editors, palette) = (editors.clone(), hub.palette);
+        move || {
+            let light = !palette.read().is_dark();
+            for nv in editors.each() {
+                spawn(async move {
+                    let _ = nv.set_light(light).await;
+                });
+            }
+        }
     });
     let ui = Ui {
         app,

@@ -34,20 +34,29 @@ pub(crate) struct Editors {
     shelf: Shelf,
     /// Moves when an editor draws, starts or quits.
     pub(crate) frame: Signal<u64>,
+    /// The theme's palette, whose lightness each editor starts in.
+    palette: Signal<adroit_term::Palette>,
 }
 
-/// The editors, kept for as long as the window is open.
-pub(crate) fn use_editors() -> Editors {
+/// The editors, kept for as long as the window is open, started in the
+/// lightness of `palette`.
+pub(crate) fn use_editors(palette: Signal<adroit_term::Palette>) -> Editors {
     let frame = use_signal(|| 0);
     use_hook(move || Editors {
         running: Rc::default(),
         starting: Rc::default(),
         shelf: Shelf::default(),
         frame,
+        palette,
     })
 }
 
 impl Editors {
+    /// Every editor's Neovim that runs.
+    pub(crate) fn each(&self) -> Vec<Arc<Embedded>> {
+        self.running.borrow().values().cloned().collect()
+    }
+
     /// The Neovim editing `edited`, once it has started.
     pub(crate) fn get(&self, edited: &Edited) -> Option<Arc<Embedded>> {
         self.running.borrow().get(edited).cloned()
@@ -103,6 +112,8 @@ impl Editors {
                 return;
             }
         };
+        let light = !self.palette.peek().is_dark();
+        let _ = embedded.set_light(light).await;
         if let Err(error) = embedded.open(&uri).await {
             app.notice(format!("cannot open {uri}: {error}"));
         }
