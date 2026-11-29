@@ -1,11 +1,14 @@
 //! The streams of a link that carry one JSON object a message: a session's,
-//! and the server's files.
+//! the list of sessions, and the server's files.
 
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use adroit_link::{Opener, Stream, StreamReceiver, StreamSender};
-use adroit_protocol::{FileReply, FileRequest, SessionReply, SessionRequest, StreamName};
+pub use adroit_link::Opener;
+use adroit_link::{Stream, StreamReceiver, StreamSender};
+use adroit_protocol::{
+    FileReply, FileRequest, SessionReply, SessionRequest, SessionsReply, StreamName,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -72,12 +75,23 @@ impl<O: Serialize, I: DeserializeOwned> Messages<O, I> {
 
 pub type SessionStream = Messages<SessionRequest, SessionReply>;
 pub type FileStream = Messages<FileRequest, FileReply>;
+/// The sessions the server drives: the client sends nothing on it.
+pub type SessionsStream = Messages<(), SessionsReply>;
 
 /// Opens the stream of the session `id`.
 pub fn session(opener: &Opener, id: &str) -> Result<SessionStream, String> {
     let name = StreamName::Session(id.to_string()).to_string();
     opener
         .open(name)
+        .map(Messages::new)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the stream that lists the sessions the server drives, then tells
+/// of each that starts or changes.
+pub fn sessions(opener: &Opener) -> Result<SessionsStream, String> {
+    opener
+        .open(StreamName::Sessions.to_string())
         .map(Messages::new)
         .map_err(|e| e.to_string())
 }
@@ -117,6 +131,33 @@ mod tests {
         assert_eq!(session.next().await.unwrap(), Some(event));
         far.send(b"not json").await.unwrap();
         assert!(session.next().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_sessions_stream_lists_then_tells_of_changes() {
+        let (link, mut served) = crate::testing::linked(None).await;
+        let mut sessions = sessions(&link.opener()).unwrap();
+        let far = served.stream().await;
+        assert_eq!(far.name(), "sessions");
+        let summary = adroit_protocol::SessionSummary {
+            id: "s1".into(),
+            agent: "codex".into(),
+            dir: "/w".into(),
+            name: None,
+            conversation: None,
+            running: true,
+            working: false,
+            waiting: false,
+            last: 0,
+        };
+        let listed = SessionsReply::Listed {
+            sessions: vec![summary.clone()],
+        };
+        far.send(serde_json::to_vec(&listed).unwrap()).await.unwrap();
+        assert_eq!(sessions.next().await.unwrap(), Some(listed));
+        let changed = SessionsReply::Changed { session: summary };
+        far.send(serde_json::to_vec(&changed).unwrap()).await.unwrap();
+        assert_eq!(sessions.next().await.unwrap(), Some(changed));
     }
 
     #[tokio::test]
