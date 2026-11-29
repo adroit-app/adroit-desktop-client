@@ -107,10 +107,28 @@ pub(crate) fn preload() -> String {
         .collect()
 }
 
-/// Lua that requires `module` once every module is found, as a `:lua`
-/// command takes it.
-pub(crate) fn require(module: &str) -> String {
-    format!("{}require({module:?})", preload())
+/// adroit's modules written to a file, kept while the Neovim that reads them
+/// runs. They are not put on its command line, which Windows cuts off at
+/// 32767 characters.
+pub(crate) struct Modules(tempfile::NamedTempFile);
+
+impl Modules {
+    pub(crate) fn write() -> std::io::Result<Self> {
+        use std::io::Write;
+        let mut file = tempfile::Builder::new()
+            .prefix("adroit-lua-")
+            .suffix(".lua")
+            .tempfile()?;
+        file.write_all(preload().as_bytes())?;
+        file.flush()?;
+        Ok(Self(file))
+    }
+
+    /// Lua that finds every module, then requires `module`, as a `:lua`
+    /// command takes it.
+    pub(crate) fn require(&self, module: &str) -> String {
+        format!("dofile({:?}); require({module:?})", self.0.path())
+    }
 }
 
 /// The fewest `=` a long bracket needs to hold `source` whole.
@@ -233,6 +251,17 @@ mod tests {
         found
     }
 
+    #[test]
+    fn the_modules_are_named_on_the_command_line_not_written_on_it() {
+        let modules = Modules::write().unwrap();
+        let lua = modules.require("adroit.prompt_defaults");
+        assert!(lua.len() < 1024, "{} characters", lua.len());
+        assert_eq!(
+            std::fs::read_to_string(modules.0.path()).unwrap(),
+            preload()
+        );
+    }
+
     /// Every Lua spec, run in the Neovim adroit runs with adroit's modules
     /// found, passes: its rules hold for that Neovim.
     #[tokio::test]
@@ -242,9 +271,10 @@ mod tests {
         assert!(!specs.is_empty());
         let mut failed = Vec::new();
         for spec in specs {
+            let modules = Modules::write().unwrap();
             let run = tokio::process::Command::new(program())
                 .args(["--clean", "--headless", "--cmd"])
-                .arg(format!("lua {}", preload()))
+                .arg(format!("lua {}", modules.require("adroit.config")))
                 .arg("-l")
                 .arg(&runner)
                 .arg(&spec)

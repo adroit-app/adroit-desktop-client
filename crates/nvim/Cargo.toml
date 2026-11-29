@@ -13,8 +13,8 @@ adroit-term.workspace = true
 async-trait.workspace = true
 nvim-rs.workspace = true
 rmpv.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-tempfile.workspace = true

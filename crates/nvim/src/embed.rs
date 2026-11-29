@@ -301,6 +301,8 @@ pub struct Embedded {
     state: Arc<Mutex<UiState>>,
     input: adroit_term::InputPermission,
     _child: Child,
+    /// adroit's modules, which Neovim reads as it starts.
+    _modules: crate::lua::Modules,
 }
 
 impl Embedded {
@@ -355,6 +357,7 @@ impl Embedded {
             events: Arc::new(events),
             files,
         };
+        let modules = crate::lua::Modules::write()?;
         let mut cmd = Command::new(program);
         cmd.arg("--embed")
             .env("NVIM_APPNAME", launch.appname)
@@ -363,7 +366,7 @@ impl Embedded {
                 "--cmd",
                 &format!(
                     "lua {}; require('adroit.config').prepare()",
-                    crate::lua::require(launch.defaults)
+                    modules.require(launch.defaults)
                 ),
             ])
             .args(args)
@@ -385,6 +388,7 @@ impl Embedded {
             state,
             input: adroit_term::InputPermission::default(),
             _child: child,
+            _modules: modules,
         })
     }
 
