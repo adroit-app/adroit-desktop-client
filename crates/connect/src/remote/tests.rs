@@ -1,4 +1,5 @@
 use super::*;
+use crate::Starter;
 use adroit_link::{Accepted, Pairing, PeerFile, Server};
 
 /// The pairing of a server listening on loopback, and its address.
@@ -231,6 +232,77 @@ async fn no_server_on_this_computer_is_told_as_such() {
         panic!("linked to no server");
     };
     assert!(refused.contains("no Adroit Server runs"), "{refused}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_does_not_answer_is_started_and_linked_to_once_it_answers() {
+    use tokio::io::AsyncWriteExt;
+    let dir = tempfile::Builder::new()
+        .prefix("adroit-s-")
+        .tempdir_in(adroit_sys::local::temp_dir())
+        .unwrap();
+    adroit_sys::fs::set_mode(dir.path(), 0o700).unwrap();
+    let (started, mut running) = tokio::sync::mpsc::unbounded_channel();
+    let starter = {
+        let (dir, handle) = (dir.path().to_path_buf(), tokio::runtime::Handle::current());
+        Starter::new(move || {
+            let _entered = handle.enter();
+            started
+                .send(crate::testing::FakeServer::start_in(&dir, None))
+                .unwrap();
+            Ok(())
+        })
+    };
+    let key = tempfile::tempdir().unwrap();
+    let remote = Remote::local_started(dir.path(), &key.path().join("client.key"), starter);
+    let connecting = {
+        let remote = remote.unwrap();
+        tokio::spawn(async move { remote.connect(None).await.map(|_| ()) })
+    };
+    let mut server = running.recv().await.unwrap();
+    let mut said = hello();
+    said.mutation_epoch = None;
+    server
+        .control()
+        .await
+        .write_all(adroit_protocol::encode(&said).as_bytes())
+        .await
+        .unwrap();
+    // Linked: the started server's work host answered, if not to the liking.
+    let refused = connecting.await.unwrap().unwrap_err();
+    assert!(refused.contains("takes no changes"), "{refused}");
+    assert!(running.try_recv().is_err(), "started more than once");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_cannot_be_started_is_told_as_such() {
+    let dir = tempfile::tempdir().unwrap();
+    let starter = Starter::new(|| Err(std::io::Error::other("no adroit-server")));
+    let remote =
+        Remote::local_started(dir.path(), &dir.path().join("client.key"), starter).unwrap();
+    let Err(refused) = remote.connect(None).await else {
+        panic!("linked to no server");
+    };
+    assert!(refused.contains("no Adroit Server runs"), "{refused}");
+    assert!(refused.contains("no adroit-server"), "{refused}");
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_server_started_that_never_answers_is_given_up_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let remote = Remote::local_started(
+        dir.path(),
+        &dir.path().join("client.key"),
+        Starter::new(|| Ok(())),
+    )
+    .unwrap();
+    let Err(refused) = remote.connect(None).await else {
+        panic!("linked to no server");
+    };
+    assert!(refused.contains("did not answer"), "{refused}");
 }
 
 #[cfg(unix)]

@@ -7,8 +7,8 @@ every move made from the keys. It reaches each server over
 [Adroit Link](https://github.com/adroit-app/adroit-link).
 
 ```sh
-# On this machine: start the server, then the window links to it with no pairing.
-adroit-server remote gateway
+# On this machine: the window links to its server with no pairing, starting
+# the Adroit Server the app carries when none runs.
 adroit-desktop
 
 # Another machine: add it from the tree's "Add environment" sheet by its

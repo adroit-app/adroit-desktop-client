@@ -3,11 +3,15 @@
 pub mod environments;
 pub mod files;
 pub mod journal;
+#[cfg(unix)]
+mod local_server;
 mod remote;
 pub mod streams;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod work;
+#[cfg(unix)]
+pub use local_server::*;
 pub use remote::*;
 
 #[cfg(all(test, unix))]

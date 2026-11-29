@@ -101,7 +101,8 @@ async fn serve<R: adroit_link::WireRead, W: adroit_link::WireWrite>(
 /// Server does.
 #[cfg(unix)]
 pub struct FakeServer {
-    dir: tempfile::TempDir,
+    dir: PathBuf,
+    _owned: Option<tempfile::TempDir>,
     controls: Controls,
     task: tokio::task::JoinHandle<()>,
 }
@@ -116,13 +117,20 @@ impl FakeServer {
             .tempdir_in(adroit_sys::local::temp_dir())
             .unwrap();
         adroit_sys::fs::set_mode(dir.path(), 0o700).unwrap();
+        let mut server = Self::start_in(dir.path(), terminal);
+        server._owned = Some(dir);
+        server
+    }
+
+    /// Starts a server as [`FakeServer::start`] does, listening in `dir`,
+    /// which the test keeps, as Adroit Server listens in its instance's.
+    pub fn start_in(dir: &Path, terminal: Option<PathBuf>) -> Self {
         let identity = Identity::generate();
-        adroit_link::local::publish(dir.path(), &identity).unwrap();
-        let peers = Arc::new(PeerFile::open(dir.path().join("peers.json")).unwrap());
+        adroit_link::local::publish(dir, &identity).unwrap();
+        let peers = Arc::new(PeerFile::open(dir.join("peers.json")).unwrap());
         let server = Arc::new(Server::new(identity, peers));
         let listener =
-            tokio::net::UnixListener::bind(dir.path().join(adroit_link::local::SOCKET_FILE))
-                .unwrap();
+            tokio::net::UnixListener::bind(dir.join(adroit_link::local::SOCKET_FILE)).unwrap();
         let (sent, controls) = channels();
         let task = tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
@@ -135,7 +143,8 @@ impl FakeServer {
             }
         });
         Self {
-            dir,
+            dir: dir.to_path_buf(),
+            _owned: None,
             controls,
             task,
         }
@@ -143,7 +152,7 @@ impl FakeServer {
 
     /// The folder holding its `server.json` and its socket.
     pub fn dir(&self) -> &Path {
-        self.dir.path()
+        &self.dir
     }
 
     /// The next control stream a client opened.

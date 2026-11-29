@@ -217,7 +217,12 @@ fn private_sockets() -> Result<tempfile::TempDir, String> {
 enum Way {
     /// On this machine, through the socket in the folder that holds its
     /// `server.json`; its key is registered with no pairing.
-    Local { dir: PathBuf },
+    Local {
+        dir: PathBuf,
+        /// What starts the server when none answers there.
+        #[cfg(unix)]
+        start: Option<crate::Starter>,
+    },
     /// Paired, at an address that is shared by every clone, so a move tells
     /// each of them.
     Paired {
@@ -246,6 +251,8 @@ impl Remote {
         let way = match target {
             Target::Local => Way::Local {
                 dir: local_server_dir(work),
+                #[cfg(unix)]
+                start: Some(crate::local_server::starter_of(work)),
             },
             Target::Native { address, server } => Way::Paired {
                 address: Arc::new(std::sync::Mutex::new(address.clone())),
@@ -258,7 +265,31 @@ impl Remote {
     /// The server on this machine whose `server.json` and socket are in
     /// `dir`.
     pub fn local_in(dir: impl Into<PathBuf>, key: &Path) -> Result<Self, String> {
-        Self::reached(Way::Local { dir: dir.into() }, key)
+        Self::reached(
+            Way::Local {
+                dir: dir.into(),
+                #[cfg(unix)]
+                start: None,
+            },
+            key,
+        )
+    }
+
+    /// The server on this machine whose `server.json` and socket are in
+    /// `dir`, which `start` starts when none answers there.
+    #[cfg(unix)]
+    pub fn local_started(
+        dir: impl Into<PathBuf>,
+        key: &Path,
+        start: crate::Starter,
+    ) -> Result<Self, String> {
+        Self::reached(
+            Way::Local {
+                dir: dir.into(),
+                start: Some(start),
+            },
+            key,
+        )
     }
 
     fn reached(way: Way, key: &Path) -> Result<Self, String> {
@@ -331,7 +362,10 @@ impl Remote {
 
     async fn link(&self) -> Result<Connection, String> {
         match &self.way {
-            Way::Local { dir } => self.link_locally(dir).await,
+            #[cfg(unix)]
+            Way::Local { dir, start } => self.link_locally(dir, start.as_ref()).await,
+            #[cfg(not(unix))]
+            Way::Local { .. } => self.link_locally().await,
             Way::Paired { address, server } => {
                 let address = address.lock().unwrap().clone();
                 linked_over_tcp(&self.identity, &address, *server)
@@ -341,25 +375,59 @@ impl Remote {
         }
     }
 
+    /// Links to the server in `dir`, started by `start` when none answers
+    /// there and waited for until it does.
     #[cfg(unix)]
-    async fn link_locally(&self, dir: &Path) -> Result<Connection, String> {
+    async fn link_locally(
+        &self,
+        dir: &Path,
+        start: Option<&crate::Starter>,
+    ) -> Result<Connection, String> {
+        let unanswered = match self.answered_in(dir).await {
+            Ok(answered) => return answered,
+            Err(unanswered) => unanswered,
+        };
         let unstarted = |e: &dyn std::fmt::Display| {
             format!(
                 "no Adroit Server runs on this computer ({e}); start it with `adroit-server remote gateway`"
             )
         };
-        let server = adroit_link::local::server_in(dir).map_err(|e| unstarted(&e))?;
-        let socket = tokio::net::UnixStream::connect(dir.join(adroit_link::local::SOCKET_FILE))
-            .await
-            .map_err(|e| unstarted(&e))?;
+        let Some(start) = start else {
+            return Err(unstarted(&unanswered));
+        };
+        start
+            .start()
+            .map_err(|e| unstarted(&format_args!("{unanswered}, and it cannot be started: {e}")))?;
+        let deadline = tokio::time::Instant::now() + crate::local_server::START_WAIT;
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            match self.answered_in(dir).await {
+                Ok(answered) => return answered,
+                Err(unanswered) if tokio::time::Instant::now() >= deadline => {
+                    return Err(format!(
+                        "this computer's Adroit Server was started, but did not answer in time ({unanswered})"
+                    ));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    /// The link to the server in `dir` once its socket answers; why it did
+    /// not otherwise.
+    #[cfg(unix)]
+    async fn answered_in(&self, dir: &Path) -> Result<Result<Connection, String>, std::io::Error> {
+        let server = adroit_link::local::server_in(dir).map_err(std::io::Error::other)?;
+        let socket =
+            tokio::net::UnixStream::connect(dir.join(adroit_link::local::SOCKET_FILE)).await?;
         let (read, write) = adroit_link::byte_stream(socket);
-        adroit_link::connect(read, write, &self.identity, server)
+        Ok(adroit_link::connect(read, write, &self.identity, server)
             .await
-            .map_err(|e| format!("cannot link to this computer's Adroit Server: {e}"))
+            .map_err(|e| format!("cannot link to this computer's Adroit Server: {e}")))
     }
 
     #[cfg(not(unix))]
-    async fn link_locally(&self, _dir: &Path) -> Result<Connection, String> {
+    async fn link_locally(&self) -> Result<Connection, String> {
         Err("Adroit Server does not run on this system yet; add a work machine instead".into())
     }
 
