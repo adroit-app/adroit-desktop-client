@@ -16,9 +16,37 @@ use std::path::{Path, PathBuf};
 /// the icon an icon draws.
 const COMPOSED: [&str; 2] = ["lane-", "icon-"];
 
-/// The directories whose sources write the classes: the window's, its page
-/// scripts, and the view state's, which hands some of them over.
-const SOURCES: [&str; 3] = ["src", "assets/js", "../client-core/src"];
+/// The window's directories whose sources write the classes: its own and its
+/// page scripts'. The view state's, which hands some of them over, is found
+/// where Cargo keeps the adroit-client-core it builds with.
+const SOURCES: [&str; 2] = ["src", "assets/js"];
+
+/// The sources of the adroit-client-core the window builds with, as Cargo
+/// names them.
+fn client_core() -> PathBuf {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = std::process::Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .current_dir(root())
+        .output()
+        .expect("cargo runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let manifest = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "adroit-client-core")
+        .expect("adroit-client-core is a dependency")["manifest_path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    Path::new(&manifest).parent().unwrap().join("src")
+}
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -194,6 +222,7 @@ fn written() -> BTreeSet<String> {
     for dir in SOURCES {
         files(&root().join(dir), &["rs", "js"], &mut paths);
     }
+    files(&client_core(), &["rs"], &mut paths);
     paths
         .iter()
         .flat_map(|path| {

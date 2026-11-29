@@ -30,9 +30,11 @@ with an embedded Neovim for prompts.
   carries, is defined in `adroit-app/adroit-link`, pinned by revision in
   `Cargo.toml`. When it is wrong or missing something, change it there, never
   with a local copy here.
-- **The window's state is `client-core`.** It holds no UI and runs no
-  programs; the rules the window changes by are tested there. `window` draws
-  that state and runs its effects.
+- **The window's state is `adroit-client-core`.** It holds no UI and runs no
+  programs; the rules the window changes by are tested there. It lives in
+  `adroit-app/adroit-client-core`, shared with Adroit Web and pinned by
+  revision in `Cargo.toml`: change it there, never with a local copy here.
+  `window` draws that state and runs its effects.
 
 ## Quality gate
 
@@ -42,7 +44,6 @@ Run `just ci` before reporting a change as done. CI runs the same recipe.
 
 | Path | What lives there |
 | --- | --- |
-| `crates/client-core/` | the window's state and the rules it changes by, free of the UI and of running programs |
 | `crates/window/` | the Dioxus window, its menu bar and its Settings window |
 | `crates/connect/` | the environments the window is linked to, one Adroit Link connection each, and the changes it sent to them |
 | `crates/nvim/` | the embedded Neovim prompts are written in |
@@ -78,7 +79,6 @@ Scoped Commits:
 
 | Scope | Covers |
 | --- | --- |
-| `client-core` | `crates/client-core/` |
 | `window` | `crates/window/` |
 | `connect` | `crates/connect/` |
 | `nvim` | `crates/nvim/` |

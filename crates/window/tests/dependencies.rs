@@ -10,12 +10,7 @@ use std::path::Path;
 const KEPT_OFF: [&str; 3] = ["adroit-host", "adroit-agents", "adroit-vcs"];
 
 /// Desktop's program, its window and the crates it holds the work by.
-const DESKTOP: [&str; 4] = [
-    "adroit-desktop",
-    "adroit-window",
-    "adroit-client-core",
-    "adroit-connect",
-];
+const DESKTOP: [&str; 3] = ["adroit-desktop", "adroit-window", "adroit-connect"];
 
 /// The dependency tables a crate builds with; a test's own are read for the
 /// crate the walk starts from alone.

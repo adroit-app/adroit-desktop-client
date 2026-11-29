@@ -41,10 +41,6 @@ test-neovim nvim:
 ci: fmt-check lint stamp-check
     just test-neovim "$(assets/neovim/fetch.sh)/bin/nvim"
 
-# Write the references in docs/spec/reference/ from the code.
-references:
-    cargo run -q -p adroit-client-core --example references
-
 # Fail when the release could not stamp its version over the placeholder.
 stamp-check:
     tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT && cp Cargo.toml Cargo.lock "$tmp" && perl assets/release/stamp-version.pl 0.0.0-ci "$tmp"
