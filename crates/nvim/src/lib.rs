@@ -3,12 +3,14 @@
 //! line and messages kept apart so the window can draw them outside the grid.
 
 mod embed;
+mod files;
 mod keys;
 mod lua;
 mod reader;
 mod ui;
 
 pub use embed::{Candidate, Embedded, Event, View};
+pub use files::{FileService, Hit, Uri, Wrote};
 pub use keys::notation;
 pub use lua::{program, version};
 pub use reader::Mark;

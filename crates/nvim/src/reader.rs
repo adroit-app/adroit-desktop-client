@@ -55,7 +55,7 @@ impl Embedded {
             defaults: "adroit.reader_defaults",
             setup: "adroit.reader",
         };
-        Self::spawn_with(program, args, cols, rows, launch, events).await
+        Self::spawn_with(program, args, cols, rows, launch, None, events).await
     }
 
     /// Show `lines` with their `marks` on `background`. With `follow`, the

@@ -22,6 +22,11 @@ const MODULES: &[(&str, &str)] = &[
     ),
     ("adroit.url", include_str!("../lua/adroit/url.lua")),
     ("adroit.reader", include_str!("../lua/adroit/reader.lua")),
+    ("adroit.files", include_str!("../lua/adroit/files.lua")),
+    (
+        "adroit.editor_defaults",
+        include_str!("../lua/adroit/editor_defaults.lua"),
+    ),
     (
         "adroit.reader_defaults",
         include_str!("../lua/adroit/reader_defaults.lua"),

@@ -64,6 +64,8 @@ const SET_VIEW: &str = include_str!("../lua/set_view.lua");
 struct Listener {
     state: Arc<Mutex<UiState>>,
     events: Arc<dyn Fn(Event) + Send + Sync>,
+    /// Where an editor's adroit:// buffers are read and written.
+    files: Option<Arc<dyn crate::files::FileService>>,
 }
 
 #[async_trait::async_trait]
@@ -78,6 +80,11 @@ impl Handler for Listener {
         args: Vec<Value>,
         _nvim: Neovim<Writer>,
     ) -> Result<Value, Value> {
+        if let Some(files) = &self.files
+            && let Some(answer) = crate::files::answer(files, &name, &args).await
+        {
+            return answer;
+        }
         match (name.as_str(), args.first().and_then(Value::as_str)) {
             ("adroit_leaving", Some(text)) => {
                 let view = View(args.get(1).cloned().unwrap_or(Value::Nil));
@@ -205,6 +212,9 @@ fn candidate_list(candidates: &[Candidate]) -> Value {
 /// Neovim's and the console reader's.
 pub(crate) const PROMPT_APPNAME: &str = "adroit/prompt/nvim";
 
+/// The name the editor's Neovim runs under, apart from the prompt's.
+pub(crate) const EDITOR_APPNAME: &str = "adroit/editor/nvim";
+
 /// How one of adroit's Neovims is started.
 pub(crate) struct Launch {
     /// The name it runs under, which finds its configuration, plugins and
@@ -308,7 +318,25 @@ impl Embedded {
             defaults: "adroit.prompt_defaults",
             setup: "adroit.prompt",
         };
-        Self::spawn_with(program, args, cols, rows, launch, events).await
+        Self::spawn_with(program, args, cols, rows, launch, None, events).await
+    }
+
+    /// Start `program` as an editor of the files of servers, its
+    /// `adroit://` buffers read and written through `files`.
+    pub async fn spawn_editor(
+        program: &str,
+        args: &[&str],
+        cols: u16,
+        rows: u16,
+        files: Arc<dyn crate::files::FileService>,
+        events: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let launch = Launch {
+            appname: EDITOR_APPNAME,
+            defaults: "adroit.editor_defaults",
+            setup: "adroit.files",
+        };
+        Self::spawn_with(program, args, cols, rows, launch, Some(files), events).await
     }
 
     /// Start `program` as [`Embedded::spawn`] does, as `launch` has it.
@@ -318,12 +346,14 @@ impl Embedded {
         cols: u16,
         rows: u16,
         launch: Launch,
+        files: Option<Arc<dyn crate::files::FileService>>,
         events: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let state = Arc::new(Mutex::new(UiState::default()));
         let listener = Listener {
             state: state.clone(),
             events: Arc::new(events),
+            files,
         };
         let mut cmd = Command::new(program);
         cmd.arg("--embed")
@@ -621,6 +651,24 @@ impl Embedded {
     }
 
     /// Have Neovim quit, whatever is left unsaved in it, once it has answered.
+    /// Open the file `uri` names in the current window.
+    pub async fn open(&self, uri: &crate::files::Uri) -> Result<(), Error> {
+        self.exec(
+            "vim.cmd.edit(vim.fn.fnameescape(...))",
+            vec![Value::from(uri.to_string())],
+        )
+        .await
+    }
+
+    /// Tell the editor the server changed the file `uri` names.
+    pub async fn file_changed(&self, uri: &crate::files::Uri) -> Result<(), Error> {
+        self.exec(
+            "require('adroit.files').changed(...)",
+            vec![Value::from(uri.to_string())],
+        )
+        .await
+    }
+
     pub async fn quit(&self) -> Result<(), Error> {
         self.exec("vim.schedule(function() vim.cmd('qall!') end)", vec![])
             .await

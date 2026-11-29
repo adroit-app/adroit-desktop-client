@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+adroit-protocol.workspace = true
 adroit-term.workspace = true
 async-trait.workspace = true
 nvim-rs.workspace = true
