@@ -8,7 +8,7 @@ pub mod testing;
 pub mod work;
 pub use remote::*;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../tests/support/daemon.rs"]
 mod native_test_daemon;
 
