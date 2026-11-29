@@ -471,6 +471,11 @@ impl Tunnel {
         crate::work::Work::new(self.control.clone(), self.info.clone(), journal, scope)
     }
 
+    /// Opens streams on the link while it lasts.
+    pub fn opener(&self) -> Opener {
+        self.control.0.clone()
+    }
+
     /// A new conversation with the work host.
     pub fn control(&self) -> std::io::Result<tokio::io::DuplexStream> {
         self.control.open()

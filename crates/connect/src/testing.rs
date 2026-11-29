@@ -1,36 +1,69 @@
 //! Servers for tests: Adroit Link endpoints that hand each control stream
-//! to the test and carry each terminal stream to a terminal host's socket,
-//! as Adroit Server does.
+//! and every stream but a terminal's to the test, and carry each terminal
+//! stream to a terminal host's socket, as Adroit Server does.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use adroit_link::{Accepted, Connection, Identity, Origin, PeerFile, Server, Stream};
 use adroit_protocol::StreamName;
 use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 
-/// The control streams a client opened on a test's server, in the order
-/// it opened them.
-pub struct Controls(mpsc::UnboundedReceiver<DuplexStream>);
+/// The streams a client opened on a test's server, in the order it opened
+/// them: each control stream as bytes, and every other stream but a
+/// terminal's as it is.
+pub struct Controls {
+    controls: mpsc::UnboundedReceiver<DuplexStream>,
+    others: mpsc::UnboundedReceiver<Stream>,
+}
 
 impl Controls {
     /// The next control stream a client opened.
     pub async fn next(&mut self) -> DuplexStream {
-        tokio::time::timeout(std::time::Duration::from_secs(10), self.0.recv())
+        tokio::time::timeout(Duration::from_secs(10), self.controls.recv())
             .await
             .expect("no control stream was opened")
             .expect("the server stopped")
     }
+
+    /// The next stream a client opened that is neither a control stream nor
+    /// a terminal's.
+    pub async fn stream(&mut self) -> Stream {
+        tokio::time::timeout(Duration::from_secs(10), self.others.recv())
+            .await
+            .expect("no stream was opened")
+            .expect("the server stopped")
+    }
 }
 
-/// A client's link to a server of its own, in memory, and the control
-/// streams the client opens on it.
+/// Where the streams of a test's server go.
+#[derive(Clone)]
+struct Sent {
+    controls: mpsc::UnboundedSender<DuplexStream>,
+    others: mpsc::UnboundedSender<Stream>,
+}
+
+fn channels() -> (Sent, Controls) {
+    let (controls, controls_rx) = mpsc::unbounded_channel();
+    let (others, others_rx) = mpsc::unbounded_channel();
+    (
+        Sent { controls, others },
+        Controls {
+            controls: controls_rx,
+            others: others_rx,
+        },
+    )
+}
+
+/// A client's link to a server of its own, in memory, and the streams the
+/// client opens on it.
 pub async fn linked(terminal: Option<PathBuf>) -> (Connection, Controls) {
     let (near, far) = tokio::io::duplex(1 << 20);
     let server = Server::new(Identity::generate(), peers());
     let known = server.identity().fingerprint();
-    let (sent, controls) = mpsc::unbounded_channel();
+    let (sent, controls) = channels();
     tokio::spawn(async move {
         let (read, write) = adroit_link::byte_stream(far);
         serve(&server, read, write, Origin::SameUser, sent, terminal).await;
@@ -39,7 +72,7 @@ pub async fn linked(terminal: Option<PathBuf>) -> (Connection, Controls) {
     let connection = adroit_link::connect(read, write, &Identity::generate(), known)
         .await
         .unwrap();
-    (connection, Controls(controls))
+    (connection, controls)
 }
 
 /// Peers kept in a folder of their own, for as long as the process runs.
@@ -53,7 +86,7 @@ async fn serve<R: adroit_link::WireRead, W: adroit_link::WireWrite>(
     read: R,
     write: W,
     origin: Origin,
-    sent: mpsc::UnboundedSender<DuplexStream>,
+    sent: Sent,
     terminal: Option<PathBuf>,
 ) {
     let Ok(Accepted::Link(mut connection)) = server.accept(read, write, origin).await else {
@@ -90,7 +123,7 @@ impl FakeServer {
         let listener =
             tokio::net::UnixListener::bind(dir.path().join(adroit_link::local::SOCKET_FILE))
                 .unwrap();
-        let (sent, controls) = mpsc::unbounded_channel();
+        let (sent, controls) = channels();
         let task = tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
                 let (server, sent, terminal) = (server.clone(), sent.clone(), terminal.clone());
@@ -103,7 +136,7 @@ impl FakeServer {
         });
         Self {
             dir,
-            controls: Controls(controls),
+            controls,
             task,
         }
     }
@@ -117,6 +150,12 @@ impl FakeServer {
     pub async fn control(&mut self) -> DuplexStream {
         self.controls.next().await
     }
+
+    /// The next stream a client opened that is neither a control stream nor
+    /// a terminal's.
+    pub async fn stream(&mut self) -> Stream {
+        self.controls.stream().await
+    }
 }
 
 #[cfg(unix)]
@@ -126,10 +165,10 @@ impl Drop for FakeServer {
     }
 }
 
-fn carry(stream: Stream, controls: &mpsc::UnboundedSender<DuplexStream>, terminal: Option<&Path>) {
+fn carry(stream: Stream, sent: &Sent, terminal: Option<&Path>) {
     match (stream.name().parse(), terminal) {
         (Ok(StreamName::Control), _) => {
-            let _ = controls.send(adroit_link::pipe(stream));
+            let _ = sent.controls.send(adroit_link::pipe(stream));
         }
         (Ok(StreamName::Terminal(_)), Some(terminal)) => {
             let terminal = terminal.to_path_buf();
@@ -142,6 +181,9 @@ fn carry(stream: Stream, controls: &mpsc::UnboundedSender<DuplexStream>, termina
                 let _ = tokio::io::copy_bidirectional(&mut near, &mut host).await;
             });
         }
-        _ => stream.reset("unknown stream"),
+        (Ok(StreamName::Terminal(_)), None) => stream.reset("no terminal host"),
+        _ => {
+            let _ = sent.others.send(stream);
+        }
     }
 }

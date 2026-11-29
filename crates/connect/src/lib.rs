@@ -1,8 +1,10 @@
 //! The servers the window is linked to, and how it reaches them over Adroit Link.
 
 pub mod environments;
+pub mod files;
 pub mod journal;
 mod remote;
+pub mod streams;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod work;
