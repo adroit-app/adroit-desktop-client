@@ -365,7 +365,7 @@ impl Remote {
             #[cfg(unix)]
             Way::Local { dir, start } => self.link_locally(dir, start.as_ref()).await,
             #[cfg(not(unix))]
-            Way::Local { .. } => self.link_locally().await,
+            Way::Local { dir } => self.link_locally(dir).await,
             Way::Paired { address, server } => {
                 let address = address.lock().unwrap().clone();
                 linked_over_tcp(&self.identity, &address, *server)
@@ -427,8 +427,11 @@ impl Remote {
     }
 
     #[cfg(not(unix))]
-    async fn link_locally(&self) -> Result<Connection, String> {
-        Err("Adroit Server does not run on this system yet; add a work machine instead".into())
+    async fn link_locally(&self, dir: &Path) -> Result<Connection, String> {
+        Err(format!(
+            "Adroit Server does not run on this system yet, so none answers in {}; add a work machine instead",
+            dir.display()
+        ))
     }
 
     /// Has the server restart its work host.
