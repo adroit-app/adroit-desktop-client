@@ -1,4 +1,4 @@
 # The programs the app carries beside its own, built from these revisions:
 # <program> <package> <repository> <revision>
-adroit-server adroit-server https://github.com/adroit-app/adroit-server bc290df56e0f0274fc959e782d1359505161472b
+adroit-server adroit-server https://github.com/adroit-app/adroit-server 60b2b01beab74a58d990c84fdcd2ddfd4d4ccae5
 adroit adroit-cli-client https://github.com/adroit-app/adroit-cli-client 8fb231b53b76da3c05cf9126c482870f0652d6dd
