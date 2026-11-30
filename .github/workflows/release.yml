@@ -1,8 +1,9 @@
 name: Release
 
 # Publishing a GitHub Release starts this: write the notes, publish, and the
-# disk image and the tarballs follow. The tag is the only record of the
-# version: the build stamps it over the placeholder in Cargo.toml first.
+# disk image and the tarballs follow, then the Homebrew cask. The tag is the
+# only record of the version: the build stamps it over the placeholder in
+# Cargo.toml first.
 on:
   release:
     types: [published]
@@ -32,6 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      dmg-sha256: ${{ steps.dmg.outputs.sha256 }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -40,6 +43,18 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: for f in *; do sha256sum "$f" > "$f.sha256"; done
+      # The disk image is what the Homebrew cask installs, so a release
+      # without it is not one.
+      - name: Find the disk image
+        id: dmg
+        working-directory: dist
+        run: |
+          dmg="Adroit_${TAG#v}_aarch64.dmg"
+          if [ ! -f "$dmg" ]; then
+            echo "::error::$dmg was not built" >&2
+            exit 1
+          fi
+          echo "sha256=$(cut -d' ' -f1 "$dmg.sha256")" >>"$GITHUB_OUTPUT"
       # `gh release upload` only adds assets, leaving the notes as written;
       # --clobber keeps a re-run from failing on an asset already there.
       - name: Upload
@@ -47,3 +62,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh release upload "$TAG" dist/* --clobber
+
+  # The tap moves its cask to the disk image just attached, and points
+  # `adroit` at the CLI the app carries. Only a token allowed to dispatch to
+  # adroit-app/homebrew-tap can start its run.
+  homebrew:
+    needs: attach
+    runs-on: ubuntu-latest
+    steps:
+      - uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.HOMEBREW_TAP_DISPATCH_TOKEN }}
+          repository: adroit-app/homebrew-tap
+          event-type: update
+          client-payload: '{"version": "${{ github.event.release.tag_name }}", "sha256": "${{ needs.attach.outputs.dmg-sha256 }}", "repository": "${{ github.repository }}", "binary": "Contents/Resources/bin/adroit"}'
