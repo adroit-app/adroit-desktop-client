@@ -12,7 +12,7 @@ use adroit_term::Palette;
 use dioxus::prelude::*;
 use tokio::sync::mpsc;
 
-use super::{close_shell, keep_drawn};
+use super::close_shell;
 use crate::bridge::AppCtx;
 use crate::console::{Hub, Panes};
 use crate::content::Tab;
@@ -59,9 +59,8 @@ pub(crate) fn use_hub(app: AppCtx, local: Local) -> Hub {
 }
 
 /// Coalesce wakeups into at most one redraw a frame, and only for the panes
-/// on screen; another pane is drawn afresh when it is shown. The images a
-/// console drew are kept, and a shell that has exited has its windows
-/// closed.
+/// on screen; another pane is drawn afresh when it is shown. A shell that
+/// has exited has its windows closed.
 async fn redraw_woken(
     app: AppCtx,
     local: Local,
@@ -76,16 +75,6 @@ async fn redraw_woken(
             woke.push(t);
         }
         for tab in &woke {
-            if let Tab::Session(environment, id) = tab {
-                let drawn = panes
-                    .borrow()
-                    .get(tab)
-                    .map(|p| p.take_drawn())
-                    .unwrap_or_default();
-                if !drawn.is_empty() {
-                    keep_drawn(local.gallery, environment.clone(), id.clone(), drawn);
-                }
-            }
             let remote = app.remote_status_of(tab.environment()).is_some();
             let gone = panes.borrow().get(tab).is_some_and(|p| {
                 if remote {
@@ -121,24 +110,4 @@ impl crate::shell::Ui {
         let mut signal = self.hub.palette;
         signal.set(palette);
     }
-}
-
-/// Tell the host each time the screen of the session shown is drawn anew:
-/// an agent reports no status for a dialog it opens itself, so the host
-/// looks at the screen.
-pub(crate) fn use_redraws_told(app: AppCtx, local: Local) {
-    let active = use_memo(move || app.content.read().active().cloned());
-    use_effect(move || {
-        let _ = (local.frame)();
-        if let Some(tab @ Tab::Session(_, id)) = &*active.read() {
-            let agent = app.agent_of(Some(tab));
-            app.tell_host_in(
-                tab.environment(),
-                adroit_protocol::Request::Redrawn {
-                    session: id.clone(),
-                    agent,
-                },
-            );
-        }
-    });
 }

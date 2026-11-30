@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use adroit_client_core::actions::Action;
-use adroit_client_core::msg::Msg;
 use adroit_model::EnvironmentId;
 use adroit_term::Pane;
 use dioxus::prelude::*;
@@ -35,8 +34,6 @@ pub(crate) struct Ui {
 /// started, given to the components below as their context.
 pub(crate) fn use_ui(app: AppCtx, hub: Hub, local: Local) -> Ui {
     let has_images = use_memo(move || !app.prompt.read().images.is_empty());
-    // A `/` typed asks for what it offers again, if that is old.
-    let commands_wanted = use_callback(move |()| app.dispatch(Msg::CommandsWanted));
     // What a key or a command of the prompt's Neovim asks for runs as a
     // binding runs it, once the window's handles are put together below.
     let handles: CopyValue<Option<Ui>> = use_hook(|| CopyValue::new(None));
@@ -51,14 +48,7 @@ pub(crate) fn use_ui(app: AppCtx, hub: Hub, local: Local) -> Ui {
         prompt_view,
         prompt_rows,
         ..
-    } = use_prompt_neovim(
-        app,
-        has_images,
-        local.cell_width,
-        local.prompt_width,
-        commands_wanted,
-        asked,
-    );
+    } = use_prompt_neovim(app, has_images, local.cell_width, local.prompt_width, asked);
     let prompts = use_hook(|| prompts::keeper(nvim, app));
     use_future(move || async move {
         // Whether the prompt was last frozen, so one of an environment on

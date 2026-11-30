@@ -73,15 +73,13 @@ end
 
 --- What is offered for `before`, the line up to the cursor, from the
 --- candidates, commands and root in `from`; nil where nothing is offered.
---- `start` is the byte the text chosen goes from, counted from 1, and
---- `wants_commands` says a bare sigil asks the window for the commands anew.
+--- `start` is the byte the text chosen goes from, counted from 1.
 function M.at(before, from)
   local s, typed = word_start(before, "@[^%s@]*$")
   if s then
     return {
       start = s + 1,
       items = offer_paths(typed, from),
-      wants_commands = false,
       paths = (typed:sub(1, 1) == "/" or (from.root and from.root ~= "")) and typed or nil,
     }
   end
@@ -92,7 +90,6 @@ function M.at(before, from)
       return {
         start = s,
         items = offer_commands(typed, sigil, from),
-        wants_commands = typed == "",
       }
     end
   end

@@ -1,6 +1,6 @@
 //! What the window keeps of its own outside the view state: what its
-//! consoles are measured and drawn at, the images they drew, the field the
-//! filter is typed into and the latest command for a viewer.
+//! consoles are measured and drawn at, the field the filter is typed into
+//! and the latest command for a viewer.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -9,7 +9,6 @@ use adroit_term::Size;
 use dioxus::prelude::*;
 
 use crate::content::WindowId;
-use crate::pictures::Gallery;
 use crate::style::{CellHeight, DEFAULT_CELL_HEIGHT};
 use crate::viewers;
 
@@ -32,8 +31,6 @@ pub(crate) struct Local {
     /// How large each window of the content that is not focused is drawn,
     /// whose program is sized to it.
     pub win_boxes: Signal<HashMap<WindowId, (f64, f64)>>,
-    /// The images the consoles drew.
-    pub gallery: Signal<Gallery>,
     /// The latest action for a viewer, with the window whose viewer it is
     /// for.
     pub viewer_command: Signal<Option<(WindowId, viewers::Command)>>,
@@ -54,7 +51,6 @@ pub(crate) fn use_local() -> Local {
         composer_height: use_signal(|| 0.0),
         prompt_width: use_signal(|| 0.0),
         win_boxes: use_signal(HashMap::new),
-        gallery: use_signal(Gallery::default),
         viewer_command: use_signal(|| None),
         filter_field: use_signal(|| None),
     };

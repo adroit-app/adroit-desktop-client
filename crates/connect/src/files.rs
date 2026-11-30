@@ -111,18 +111,27 @@ impl Files {
     }
 
     pub async fn read(&self, path: &str) -> Result<(String, FileVersion), String> {
+        let (contents, version) = self.contents(path).await?;
+        let bytes = BASE64
+            .decode(contents)
+            .map_err(|error| format!("the server sent contents that are not base64: {error}"))?;
+        let text =
+            String::from_utf8(bytes).map_err(|_| "the file is not UTF-8 text".to_string())?;
+        Ok((text, version))
+    }
+
+    /// The bytes of the file at `path`, of any kind, in base64 as the server
+    /// sends them.
+    pub async fn read_base64(&self, path: &str) -> Result<String, String> {
+        self.contents(path).await.map(|(contents, _)| contents)
+    }
+
+    async fn contents(&self, path: &str) -> Result<(String, FileVersion), String> {
         let path = path.to_string();
         match self.ask(|id| FileRequest::Read { id, path }).await? {
             FileReply::Read {
                 contents, version, ..
-            } => {
-                let bytes = BASE64.decode(contents).map_err(|error| {
-                    format!("the server sent contents that are not base64: {error}")
-                })?;
-                let text = String::from_utf8(bytes)
-                    .map_err(|_| "the file is not UTF-8 text".to_string())?;
-                Ok((text, version))
-            }
+            } => Ok((contents, version)),
             reply => Err(unexpected(&reply)),
         }
     }
@@ -284,6 +293,10 @@ mod tests {
         assert_eq!(
             files.read("/w/binary").await,
             Err("the file is not UTF-8 text".to_string())
+        );
+        assert_eq!(
+            files.read_base64("/w/binary").await,
+            Ok(BASE64.encode([0xff, 0xfe]))
         );
         assert_eq!(
             files

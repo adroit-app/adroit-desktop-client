@@ -43,7 +43,7 @@ pub(super) fn Go(picker: GoPicker) -> Element {
             match picker.mode {
                 Mode::List => {
                     let query = Query::new(&Narrowing::new(&picker.list.query).text);
-                    let rows = go_lines(&picker, &home, &hosts, &tree);
+                    let rows = go_lines(&picker, &home, &hosts, &tree, &app.driven.read());
                     rsx! {
                         div { class: "filter-field",
                             QueryField { query: picker.list.query.clone() }

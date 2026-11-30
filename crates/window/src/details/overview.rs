@@ -5,7 +5,6 @@
 use std::path::Path;
 
 use adroit_client_core::msg::Msg;
-use adroit_model::{Process, Session};
 use dioxus::prelude::*;
 
 use super::message::{MessageView, PromptView};
@@ -16,7 +15,7 @@ use crate::bridge::AppCtx;
 use crate::components::{CopyValue, Fact, Facts, ListRow, Section};
 use crate::details::{
     Component, Entry, Group, change_line, entry_listing, link_sections, opened_agent, opened_note,
-    opened_process, opened_prompt, opened_task, overview_facts, shown_session, stats, working_copy,
+    opened_process, opened_prompt, opened_task, overview_facts, shown_known, stats, working_copy,
 };
 use crate::icons::{Icon, IconView};
 
@@ -32,17 +31,17 @@ pub(crate) struct LinkMenu {
 
 /// The session's name, state, model and times.
 #[component]
-pub(super) fn SessionHead(live_input_ms: Option<u64>, now_ms: u64) -> Element {
+pub(super) fn SessionHead(now_ms: u64) -> Element {
     let app = use_context::<AppCtx>();
     let details = app.details.read().clone();
     let environment = app.shown_environment();
     let hosts = app.hosts.read();
     let work = hosts.work(&environment);
-    let Some(s) = shown_session(&details, work).cloned() else {
+    let Some(s) = shown_known(&details).cloned() else {
         return rsx! {};
     };
     let stats = stats(&details, work).unwrap_or_default();
-    let facts = overview_facts(&s, &stats, s.last_input_ms.max(live_input_ms), now_ms);
+    let facts = overview_facts(&s, &stats, None, now_ms);
     rsx! {
         Section { label: "{s.name}",
             Facts {
@@ -107,13 +106,12 @@ pub(super) fn selected_row(app: &AppCtx) -> Option<usize> {
 
 /// The subagent, message, process or task opened from a component's rows.
 #[component]
-pub(super) fn OpenedRow(back_keys: String, on_kill: EventHandler<(Session, Process)>) -> Element {
+pub(super) fn OpenedRow(back_keys: String) -> Element {
     let app = use_context::<AppCtx>();
     let details = app.details.read().clone();
     let environment = app.shown_environment();
     let hosts = app.hosts.read();
     let work = hosts.work(&environment);
-    let session = shown_session(&details, work).cloned();
     let now_ms = adroit_model::time::now_ms();
     rsx! {
         if let Some(detail) = opened_task(&details, work) {
@@ -153,11 +151,6 @@ pub(super) fn OpenedRow(back_keys: String, on_kill: EventHandler<(Session, Proce
                 key: "{process.key}",
                 process,
                 on_back: move |_| app.dispatch(Msg::DetailsBack),
-                on_kill: move |process| {
-                    if let Some(s) = session.clone() {
-                        on_kill.call((s, process));
-                    }
-                },
             }
         }
     }
@@ -174,22 +167,11 @@ pub(super) fn GroupedRows(
     base: usize,
     paths_from: std::path::PathBuf,
     now_ms: u64,
-    on_kill: EventHandler<(Session, Process)>,
     on_menu: EventHandler<LinkMenu>,
 ) -> Element {
     let app = use_context::<AppCtx>();
     let selected = selected_row(&app);
-    let session = {
-        let details = app.details.read();
-        let environment = app.shown_environment();
-        let hosts = app.hosts.read();
-        shown_session(&details, hosts.work(&environment)).cloned()
-    };
     let sections = link_sections(&rows, Path::new(&paths_from), &crate::paths::home(), now_ms);
-    let killable = |at: usize| match rows.get(at) {
-        Some(Entry::Process(p)) if !p.zombie => session.clone().map(|s| (s, p.clone())),
-        _ => None,
-    };
     // A component alone in its tab lists its rows without a heading; they
     // are drawn as one section all the same.
     let headless = !matches!(rows.first(), Some(Entry::Heading { .. }));
@@ -222,7 +204,6 @@ pub(super) fn GroupedRows(
                     {
                         let (local, file) = (r.at, r.file);
                         let at = base + local;
-                        let kill = killable(local);
                         let kind = match (facts, r.thumb.is_some()) {
                             (true, _) => "details-link details-fact",
                             (false, true) => "details-link details-image",
@@ -262,20 +243,6 @@ pub(super) fn GroupedRows(
                                 }
                                 if !facts && !r.tag.is_empty() {
                                     span { class: "details-link-tag", "{r.tag}" }
-                                }
-                                if let Some(kill) = kill {
-                                    button {
-                                        class: "process-kill",
-                                        r#type: "button",
-                                        title: "Kill process…",
-                                        aria_label: "Kill {r.label}",
-                                        onmousedown: move |e: Event<MouseData>| { e.stop_propagation(); e.prevent_default(); },
-                                        onclick: move |e: Event<MouseData>| {
-                                            e.stop_propagation();
-                                            on_kill.call(kill.clone());
-                                        },
-                                        IconView { icon: Icon::X, size: 12 }
-                                    }
                                 }
                             }
                         }

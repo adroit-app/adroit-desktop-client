@@ -75,10 +75,6 @@ describe("after an at sign", function()
     end
     eq(offer.LIMIT, #offer.at("@s", { candidates = many }).items)
   end)
-
-  it("never asks for the commands", function()
-    eq(false, offer.at("@", {}).wants_commands)
-  end)
 end)
 
 describe("after a slash", function()
@@ -107,11 +103,6 @@ describe("after a slash", function()
 
   it("offers a skill, put in as a dollar invocation", function()
     eq({ "$deploy " }, words(offer.at("/dep", { commands = commands })))
-  end)
-
-  it("asks for the commands while nothing follows it", function()
-    eq(true, offer.at("/", { commands = commands }).wants_commands)
-    eq(false, offer.at("/r", { commands = commands }).wants_commands)
   end)
 end)
 

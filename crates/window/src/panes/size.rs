@@ -6,7 +6,6 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use adroit_client_core::msg::Msg;
 use adroit_term::Size;
 use dioxus::prelude::*;
 
@@ -86,26 +85,6 @@ impl Measured {
         let card = shows_prompt(tab).then_some(self.card);
         let (cw, ch) = self.cell;
         Some(fitted(width, console_room(height, card), cw, ch))
-    }
-}
-
-impl crate::shell::Local {
-    /// The console as it was last measured, read without subscribing.
-    fn measured(&self) -> Measured {
-        Measured {
-            console: *self.console_box.peek(),
-            card: *self.composer_height.peek(),
-            cell: (*self.cell_width.peek(), *self.cell_height.peek()),
-        }
-    }
-
-    /// The size the focused window's console gives `tab`'s program, even
-    /// while another tab is shown: a session sized for a terminal shown
-    /// meanwhile would lay its screen out under the prompt card.
-    pub(crate) fn console_size_for(&self, tab: &Tab) -> Size {
-        self.measured()
-            .fitted(Some(tab))
-            .unwrap_or_else(|| *self.console_size.peek())
     }
 }
 
@@ -237,10 +216,8 @@ pub(crate) fn use_console_sizes(ui: &Ui) {
                     continue;
                 };
                 let size = fitted(width, console_room(height, None), cw, ch);
-                let me = shows.clone();
                 let pane = ensure_pane(app, &hub, &shows, size, move || {
                     *attached.write() += 1;
-                    app.dispatch(Msg::InputMayHold(me));
                 });
                 if let Some(pane) = pane {
                     pane.resize(size);
@@ -249,7 +226,7 @@ pub(crate) fn use_console_sizes(ui: &Ui) {
         }
     });
 
-    // Attach the active tab's session at the size the console gives that tab,
+    // Attach the active tab's terminal at the size the console gives that tab,
     // not the size it gave the tab shown before: the effect above may not
     // have run yet for the tab now shown.
     use_effect({
@@ -260,13 +237,11 @@ pub(crate) fn use_console_sizes(ui: &Ui) {
             let size = measured()
                 .fitted(Some(&tab))
                 .unwrap_or_else(|| *console_size.read());
-            // Read, so a session listed only now is attached to once it is,
+            // Read, so a terminal listed only now is attached to once it is,
             // and one attached is sized to the console as it is by then.
             let _ = (tree.read(), attached(), retry());
-            let me = tab.clone();
             let pane = ensure_pane(app, &hub, &tab, size, move || {
                 *attached.write() += 1;
-                app.dispatch(Msg::InputMayHold(me));
             });
             if let Some(pane) = pane {
                 pane.resize(size);
@@ -297,7 +272,7 @@ mod tests {
             cell: (8.0, 20.0),
         };
         let session = measured
-            .fitted(Some(&Tab::Session(EnvironmentId::unbound(), "a".into())))
+            .fitted(Some(&Tab::Driven(EnvironmentId::unbound(), "a".into())))
             .unwrap();
         let terminal = measured
             .fitted(Some(&Tab::Terminal(EnvironmentId::unbound(), 1)))
@@ -315,7 +290,7 @@ mod tests {
             cell: (8.0, 20.0),
         };
         assert_eq!(
-            measured.fitted(Some(&Tab::Session(EnvironmentId::unbound(), "a".into()))),
+            measured.fitted(Some(&Tab::Driven(EnvironmentId::unbound(), "a".into()))),
             None
         );
     }

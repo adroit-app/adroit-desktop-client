@@ -109,8 +109,8 @@ pub(crate) fn TreePanel(
                     }
                 }
                 div { class: "list-rows sidebar-inbox",
-                    for (environment, it) in waiting {
-                        WaitingRow { key: "w-{environment}-{it.session.id}", environment, waiting: it, on }
+                    for (environment, id) in waiting {
+                        WaitingRow { key: "w-{environment}-{id}", environment, id, on }
                     }
                 }
             }

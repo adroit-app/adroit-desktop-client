@@ -43,20 +43,6 @@ function M.empty(b)
   end
 end
 
-function M.consume(text)
-  local b = buffer()
-  if table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\n") ~= text then
-    return false
-  end
-  return M.edit(function()
-    M.empty(b)
-    if vim.api.nvim_get_current_buf() == b then
-      vim.api.nvim_win_set_cursor(0, { 1, 0 })
-    end
-    return true
-  end)
-end
-
 local function available(before, entries)
   return offer.at(before, {
     candidates = vim.g.adroit_candidates,
@@ -98,13 +84,10 @@ function M.paths(id, entries)
 end
 
 --- What the prompt offers for `before`, from what the window set, asking the
---- window on `chan` for the commands anew when a bare sigil is typed.
+--- window on `chan` for the entries of a path typed.
 function M.offer(chan, before, done)
   local query = path_query
   local offered = available(before)
-  if offered and offered.wants_commands then
-    vim.rpcnotify(chan, "adroit_commands_wanted")
-  end
   if offered and offered.paths then
     local root, typed = vim.g.adroit_root or "", offered.paths
     if not query or query.root ~= root or query.typed ~= typed or (query.ready and vim.uv.now() - query.updated > 1000) then

@@ -27,7 +27,6 @@ end
 -- what it does.
 M.KEYS = {
   { "<C-CR>", "prompt.send", false, "Send the prompt" },
-  { "<Tab>", "prompt.take_suggestion", true, "Take the session's suggested prompt into an empty prompt" },
   { "<S-Tab>", "console.send Shift+Tab", true, "Pass Shift+Tab to the session" },
   { "<C-c>", "console.send Escape", false, "Pass Escape to the session" },
   { "<C-p>", "prompt.history_prev", true, "Put the prompt sent before in the prompt" },

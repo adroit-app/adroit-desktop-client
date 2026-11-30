@@ -149,6 +149,7 @@ mod tests {
             working: false,
             waiting: false,
             last: 0,
+            ..Default::default()
         };
         let listed = SessionsReply::Listed {
             sessions: vec![summary.clone()],

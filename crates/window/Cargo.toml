@@ -21,7 +21,6 @@ arto-frontend = "0.46.0"
 arto-markdown = "0.46.0"
 dioxus = { version = "0.7.10", features = ["desktop"] }
 fontdb = "0.24.0"
-image.workspace = true
 resvg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -42,6 +41,7 @@ adroit-connect = { workspace = true, features = ["testing"] }
 adroit-model = { workspace = true, features = ["testing"] }
 adroit-protocol = { workspace = true, features = ["testing"] }
 base64.workspace = true
+image.workspace = true
 libc.workspace = true
 tempfile.workspace = true
 wuff = "0.2.9"

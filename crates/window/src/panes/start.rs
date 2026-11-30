@@ -1,35 +1,31 @@
-//! Starting sessions and shells with a pane of their own, so their program
-//! starts in the theme's colours: a shell or a Neovim asked for, a session
-//! from a draft's first prompt, a conversation an agent kept continued. The
-//! work host starts each with its program held; the window attaches, tells
-//! it the theme's colours, and has the host let the program go.
+//! Starting terminals with a pane of their own, so their program starts in
+//! the theme's colours: a shell or a Neovim asked for, a login, a clone, an
+//! agent's own TUI. The work host starts each with its program held; the
+//! window attaches, tells it the theme's colours, and has the host let the
+//! program go.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use adroit_client_core::content::{Area, Opening, Tab, TerminalAsk, file_name};
 use adroit_client_core::msg::Msg;
-use adroit_client_core::prompt::send::Start;
 use adroit_client_core::tree::Place;
-use adroit_model::naming::{fresh_name, label_from};
-use adroit_protocol::{Answer, Ask, HostPath, Request, SessionStart, TerminalStart};
+use adroit_model::naming::fresh_name;
+use adroit_protocol::{Answer, Ask, HostPath, Request, TerminalStart};
 use adroit_term::{Pane, Size};
 use dioxus::prelude::*;
 
-use super::tell_live;
 use crate::bridge::AppCtx;
 use crate::console::Hub;
-use crate::nav::Item;
 use crate::shell::Ui;
 use adroit_model::EnvironmentId;
-use adroit_model::daemon as sessions;
 
-/// This program, as a session should call it to reach the window.
+/// This program, as another window of it is started.
 pub(crate) fn adroit_program() -> PathBuf {
     std::env::current_exe().unwrap_or_else(|_| "adroit".into())
 }
 
-/// Attach to the session `id`, which the host started with its program
+/// Attach to the terminal `id`, which the host started with its program
 /// held, as `tab` shows it at `size`, so it is told the theme's colours;
 /// then have the host let the program go.
 async fn attach_held(
@@ -73,40 +69,10 @@ async fn attach_held(
         pane.set_palette(&now);
     }
     hub.panes.borrow_mut().insert(tab, Arc::new(pane));
-    tell_live(app, hub);
     Ok(())
 }
 
 impl Ui {
-    /// Start the session `start` asks for in `environment`, and attach to
-    /// it: its id, or why it could not start, or why its pane could not
-    /// attach as `failed` words it.
-    async fn start_session(
-        &self,
-        environment: &EnvironmentId,
-        start: SessionStart,
-        failed: impl FnOnce(adroit_term::Error) -> String,
-    ) -> Result<String, String> {
-        let size = Size::new(start.cols, start.rows);
-        let id = match self
-            .app
-            .ask_in(environment, Ask::StartSession(Box::new(start)))
-            .await
-        {
-            Answer::Session { id } => id,
-            Answer::Failed { text } => return Err(text),
-            answer => return Err(format!("the work host answered {answer:?}")),
-        };
-        let Some(terminal) = sessions::id_of(&id) else {
-            return Err(format!("the work host started no session it names: {id}"));
-        };
-        let tab = Tab::Session(environment.clone(), id.clone());
-        attach_held(self.app, &self.hub, terminal, tab, size)
-            .await
-            .map_err(failed)?;
-        Ok(id)
-    }
-
     /// Start a shell or a Neovim as asked, on the host of the environment
     /// its place is in, named apart from those in its worktree, and show it
     /// where it was asked for.
@@ -238,7 +204,6 @@ impl Ui {
                 }
             };
             hub.panes.borrow_mut().insert(tab.clone(), Arc::new(pane));
-            tell_live(app, &hub);
             app.dispatch(Msg::TuiOpened {
                 environment: environment.clone(),
                 session: session.clone(),
@@ -363,176 +328,6 @@ impl Ui {
                     dir,
                     then,
                 });
-            }
-        });
-    }
-
-    /// Start a session from a draft with its first prompt, in the draft's
-    /// place, where the host makes a folder of its own for a scratch draft
-    /// only now: a draft left unsent leaves no empty directory behind.
-    pub(crate) fn start_draft(&self, asked: Start) {
-        let (app, ui) = (self.app, self.clone());
-        spawn(async move {
-            let size = *ui.local.console_size.peek();
-            let Start {
-                draft,
-                profile,
-                name,
-                name_given,
-                text,
-                options,
-                taken,
-            } = asked;
-            let Tab::Draft {
-                environment,
-                worktree,
-                ..
-            } = &draft
-            else {
-                app.dispatch(Msg::PromptWent(false));
-                return;
-            };
-            // The session started from a draft belongs to the draft's
-            // environment.
-            let environment = environment.clone();
-            let start = SessionStart {
-                agent: taken.agent,
-                profile: Some(profile),
-                name: name.clone(),
-                name_given,
-                cwd: HostPath::local(worktree),
-                draft: true,
-                model: options.model,
-                permissions: options.permissions,
-                prompt: text,
-                images: taken.images.clone(),
-                resume: None,
-                home: None,
-                cols: size.cols,
-                rows: size.rows,
-            };
-            let failed = |e| format!("cannot start {name}: {e}");
-            if app.remote_status_of(&environment).is_some() {
-                let Some(context) = crate::prompts::remote::context(&taken) else {
-                    app.dispatch(Msg::PromptRetained);
-                    return;
-                };
-                match app
-                    .ask_prompt(
-                        &environment,
-                        Ask::StartSession(Box::new(start)),
-                        context.clone(),
-                    )
-                    .await
-                {
-                    Answer::Session { id } => {
-                        let cleanup = ui.finish_remote_prompt(&environment, &context, true).await;
-                        app.dispatch(Msg::Relist);
-                        match cleanup {
-                            Ok(()) => {
-                                app.dispatch(Msg::Replace {
-                                    from: draft,
-                                    to: Tab::Session(environment.clone(), id.clone()),
-                                });
-                                app.dispatch(Msg::PromptWent(true));
-                            }
-                            Err(text) => {
-                                app.status(Some(format!("The session started; {text}")));
-                                app.dispatch(Msg::PromptRetained);
-                            }
-                        }
-                        if let Some(terminal) = sessions::id_of(&id)
-                            && let Err(error) = attach_held(
-                                app,
-                                &ui.hub,
-                                terminal,
-                                Tab::Session(environment, id),
-                                size,
-                            )
-                            .await
-                        {
-                            app.status(Some(format!(
-                                "The session started, but its console could not attach: {error}"
-                            )));
-                        }
-                    }
-                    answer => {
-                        if matches!(answer, Answer::Failed { .. })
-                            && let Err(text) =
-                                ui.finish_remote_prompt(&environment, &context, false).await
-                        {
-                            app.status(Some(text));
-                        }
-                        app.status(Some(format!("The draft is retained: {answer}")));
-                        app.dispatch(Msg::PromptRetained);
-                    }
-                }
-                return;
-            }
-            match ui.start_session(&environment, start, failed).await {
-                Ok(id) => {
-                    app.dispatch(Msg::Relist);
-                    app.dispatch(Msg::TreeSelect(Some(Item::Session(
-                        environment.clone(),
-                        id.clone(),
-                    ))));
-                    app.dispatch(Msg::Replace {
-                        from: draft,
-                        to: Tab::Session(environment, id),
-                    });
-                    app.dispatch(Msg::PromptWent(true));
-                }
-                Err(e) => {
-                    app.status(Some(e));
-                    app.dispatch(Msg::PromptWent(false));
-                }
-            }
-        });
-    }
-
-    /// Continue a conversation an agent of `environment` kept in a new
-    /// session there, in the directory it ran in, shown where the user is.
-    pub(crate) fn resume(&self, environment: EnvironmentId, past: adroit_model::Past) {
-        let (app, ui) = (self.app, self.clone());
-        spawn(async move {
-            let size = *ui.local.console_size.peek();
-            let names: Vec<String> = {
-                let hosts = app.hosts.peek();
-                adroit_client_core::tree::listed(hosts.work(&environment))
-                    .sessions()
-                    .map(|(_, s)| s.name.clone())
-                    .collect()
-            };
-            let taken: Vec<&str> = names.iter().map(String::as_str).collect();
-            let name = fresh_name(&label_from(&past.title), &taken);
-            app.status(Some(format!("resuming {name}…")));
-            let start = SessionStart {
-                agent: past.agent,
-                profile: Some(past.profile.clone()),
-                name: name.clone(),
-                cwd: HostPath::local(&past.cwd),
-                resume: Some(past.id.clone()),
-                home: past.home.clone(),
-                cols: size.cols,
-                rows: size.rows,
-                ..Default::default()
-            };
-            let failed = |e| format!("cannot resume {name}: {e}");
-            match ui.start_session(&environment, start, failed).await {
-                Ok(id) => {
-                    app.status(None);
-                    app.dispatch(Msg::Relist);
-                    app.dispatch(Msg::TreeSelect(Some(Item::Session(
-                        environment.clone(),
-                        id.clone(),
-                    ))));
-                    app.dispatch(Msg::Show {
-                        thing: Tab::Session(environment, id),
-                        place: None,
-                        how: None,
-                    });
-                }
-                Err(e) => app.status(Some(e)),
             }
         });
     }

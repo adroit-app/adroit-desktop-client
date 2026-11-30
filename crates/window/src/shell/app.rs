@@ -23,7 +23,7 @@ use crate::components::SettingsFileError;
 use crate::content::show_active_tab;
 use crate::hosts::use_hosts;
 use crate::input::{KeysField, use_input};
-use crate::panes::{use_console_sizes, use_hub, use_redraws_told, use_shown_images};
+use crate::panes::{use_console_sizes, use_hub};
 use crate::picker::Picker;
 use crate::style::CSS;
 use crate::{menu_bar, settings_window, themes};
@@ -57,9 +57,7 @@ fn App() -> Element {
     let ui = use_ui(app, hub, local);
     use_hosts(&ui);
     use_window_socket(&ui);
-    use_shown_images(&ui);
     use_console_sizes(&ui);
-    use_redraws_told(app, local);
     use_scroll_into_view(app);
     use_effects(&ui);
     use_input(&ui);

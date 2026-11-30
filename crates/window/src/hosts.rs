@@ -8,20 +8,15 @@ use adroit_protocol::{Answer, Ask};
 use dioxus::prelude::*;
 
 use crate::bridge::AppCtx;
-use crate::panes::tell_live_on;
 use crate::shell::Ui;
 use crate::shell::overlays::old_daemon_note;
 
 /// Tell the window how the own environment's terminal host stands once the
-/// work host has started it; then keep telling which sessions are live
-/// here.
+/// work host has started it.
 pub(crate) fn use_hosts(ui: &Ui) {
-    let (app, hub) = (ui.app, ui.hub.clone());
+    let app = ui.app;
     use_hook(move || {
-        spawn(async move {
-            look(app, app.environment()).await;
-            tell_live_on(app, hub).await;
-        });
+        spawn(look(app, app.environment()));
     });
 }
 

@@ -501,14 +501,6 @@ fn running() -> Element {
                 IconView { icon: Icon::Terminal2, size: 13 }
                 span { class: "list-row-name", "cargo" }
                 span { class: "details-link-tag", "48213 · 212 MiB" }
-                button {
-                    class: "process-kill",
-                    r#type: "button",
-                    title: "Kill process…",
-                    aria_label: "Kill cargo",
-                    tabindex: "-1",
-                    IconView { icon: Icon::X, size: 12 }
-                }
             }
         }
     }
@@ -523,14 +515,6 @@ fn processes() -> Element {
                     IconView { icon: Icon::Terminal2, size: 13 }
                     span { class: "list-row-name", "{name}" }
                     span { class: "details-link-tag", "{tag}" }
-                    button {
-                        class: "process-kill",
-                        r#type: "button",
-                        title: "Kill process…",
-                        aria_label: "Kill {name}",
-                        tabindex: "-1",
-                        IconView { icon: Icon::X, size: 12 }
-                    }
                 }
             }
         }

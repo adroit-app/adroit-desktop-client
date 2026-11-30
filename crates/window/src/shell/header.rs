@@ -26,12 +26,9 @@ pub(crate) fn Header(ontoggle: EventHandler<Side>) -> Element {
         (
             environment.clone(),
             hosts.name_of(showing.tab.as_ref()),
-            tree::crumbs(&showing, work),
+            tree::crumbs(&showing, work, &app.driven.read()),
             view.waiting().len(),
-            hosts
-                .each()
-                .map(|(_, host)| tree::working(host.work.as_ref()))
-                .sum::<usize>(),
+            tree::working(&app.driven.read()),
         )
     };
     let kind = crate::connection::standing_of(&app, &environment).kind;

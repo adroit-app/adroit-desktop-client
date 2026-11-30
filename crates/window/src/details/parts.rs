@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use adroit_client_core::details::Gauged;
 use adroit_client_core::msg::Msg;
-use adroit_model::{Agent, Process, Session};
+use adroit_model::Agent;
 use dioxus::prelude::*;
 
 use super::changes::Worktree;
@@ -19,8 +19,7 @@ use crate::connection::{
     EnvironmentAgents, EnvironmentButton, EnvironmentCard, EnvironmentPress, EnvironmentWaiting,
 };
 use crate::details::{
-    Component, Entry, Listing, Part, branch_pull, machine_gauges, shown_session, usage,
-    working_copy,
+    Component, Entry, Listing, Part, branch_pull, machine_gauges, shown_known, usage, working_copy,
 };
 use adroit_client_core::tree::nav::Item;
 
@@ -31,10 +30,8 @@ pub(super) fn RunView(
     run: Vec<Vec<Part>>,
     worktree: Option<PathBuf>,
     kind: Worktree,
-    live_input_ms: Option<u64>,
     agent: Agent,
     now_ms: u64,
-    on_kill: EventHandler<(Session, Process)>,
     on_menu: EventHandler<LinkMenu>,
 ) -> Element {
     let app = use_context::<AppCtx>();
@@ -78,10 +75,8 @@ pub(super) fn RunView(
                     part: line[0].clone(),
                     worktree: worktree.clone(),
                     kind,
-                    live_input_ms,
                     agent,
                     now_ms,
-                    on_kill,
                     on_menu,
                 }
             } else {
@@ -97,10 +92,8 @@ pub(super) fn RunView(
                             part,
                             worktree: worktree.clone(),
                             kind,
-                            live_input_ms,
                             agent,
                             now_ms,
-                            on_kill,
                             on_menu,
                         }
                     }
@@ -116,10 +109,8 @@ pub(super) fn PartView(
     /// The worktree the details describe, while a window shows something.
     worktree: Option<PathBuf>,
     kind: Worktree,
-    live_input_ms: Option<u64>,
     agent: Agent,
     now_ms: u64,
-    on_kill: EventHandler<(Session, Process)>,
     on_menu: EventHandler<LinkMenu>,
 ) -> Element {
     let app = use_context::<AppCtx>();
@@ -133,13 +124,12 @@ pub(super) fn PartView(
         _ => app.shown_environment(),
     };
     match part.placed.component {
-        Component::Session => rsx! { SessionHead { live_input_ms, now_ms } },
+        Component::Session => rsx! { SessionHead { now_ms } },
         Component::Change => rsx! { ChangeLine {} },
         Component::Timeline => {
             let has_session = {
                 let details = app.details.read();
-                let hosts = app.hosts.read();
-                shown_session(&details, hosts.work(&app.shown_environment())).is_some()
+                shown_known(&details).is_some()
             };
             let rows: Vec<(usize, Entry)> = rows
                 .into_iter()
@@ -190,7 +180,7 @@ pub(super) fn PartView(
                 .cloned();
             rsx! {
                 if let Some(heading) = heading {
-                    GroupedRows { rows: vec![heading], said: part.said.clone(), base, paths_from: PathBuf::new(), now_ms, on_kill, on_menu }
+                    GroupedRows { rows: vec![heading], said: part.said.clone(), base, paths_from: PathBuf::new(), now_ms, on_menu }
                 }
                 match (kind, commits.is_empty()) {
                     (Worktree::None, _) => rsx! { ListRow { kind: "dim", "Open a worktree to see it here" } },
@@ -300,12 +290,10 @@ pub(super) fn PartView(
                 .clone()
                 .or_else(|| {
                     let details = app.details.read();
-                    let hosts = app.hosts.read();
-                    shown_session(&details, hosts.work(&app.shown_environment()))
-                        .map(|s| s.cwd.clone())
+                    shown_known(&details).map(|s| s.dir.clone())
                 })
                 .unwrap_or_default();
-            rsx! { GroupedRows { rows, said: part.said.clone(), base, paths_from, now_ms, on_kill, on_menu } }
+            rsx! { GroupedRows { rows, said: part.said.clone(), base, paths_from, now_ms, on_menu } }
         }
     }
 }

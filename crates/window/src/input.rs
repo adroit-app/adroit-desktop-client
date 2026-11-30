@@ -10,7 +10,7 @@ use std::time::Duration;
 use adroit_client_core::actions::Action;
 use adroit_client_core::console::reader::Edge;
 use adroit_client_core::console::{Probe, ReaderAt};
-use adroit_client_core::content::{Area, Tab};
+use adroit_client_core::content::Area;
 use adroit_client_core::keymap::MENU_KEYS;
 use adroit_client_core::msg::Msg;
 use adroit_client_core::overlay;
@@ -19,7 +19,7 @@ use dioxus::prelude::*;
 
 use crate::bridge::AppCtx;
 use crate::shell::Ui;
-use crate::{keys, menu_bar, nav, settings_window};
+use crate::{keys, menu_bar, settings_window};
 
 /// How long the window waits before it runs [`INPUT`] again, once the keys
 /// it listened for are lost.
@@ -431,49 +431,11 @@ fn use_menu_bar(ui: &Ui) {
     });
 }
 
-/// How the session the focused window shows stands to the keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Answering {
-    /// The focused window shows a session.
-    pub session_shown: bool,
-    /// That session shows a dialog of its agent's own.
-    pub in_dialog: bool,
-    /// Every key answers it: a dialog, or the choice it waits on.
-    pub answering: bool,
-}
-
-/// How the session the focused window shows stands to the keys, read so a
-/// component follows it.
-pub(crate) fn answering(app: AppCtx) -> Answering {
-    let active = app.content.read().active().cloned();
-    let session_shown = matches!(active, Some(Tab::Session(_, _)));
-    let in_dialog = session_shown && app.console.read().dialog;
-    let answering = match &active {
-        Some(Tab::Session(environment, id)) => {
-            let hosts = app.hosts.read();
-            let tree = adroit_client_core::tree::listed(hosts.work(environment));
-            in_dialog || nav::find(tree, id).is_some_and(|(_, s)| s.state.takes_every_key())
-        }
-        _ => false,
-    };
-    Answering {
-        session_shown,
-        in_dialog,
-        answering,
-    }
-}
-
 /// The hidden text area that has the keys, which takes text, as an input
 /// method composes it, only while what has the keys takes text.
 #[component]
 pub(crate) fn KeysField() -> Element {
     let app = use_context::<AppCtx>();
-    let Answering {
-        session_shown,
-        answering,
-        ..
-    } = answering(app);
-    let passing = app.console.read().direct;
     let (mode, selected_image) = {
         let prompt = app.prompt.read();
         (prompt.mode, prompt.selected.clone())
@@ -482,10 +444,10 @@ pub(crate) fn KeysField() -> Element {
     let takes_text = match app.content.read().focus {
         // A dialog's text is typed in its own field.
         _ if overlay::takes_text_away(&held) => false,
-        Area::Console => passing || answering || !session_shown,
-        Area::Prompt => {
-            answering || (selected_image.is_none() && matches!(mode.0, "insert" | "cmd"))
-        }
+        // A shell takes text, and so does a session's console, which hands
+        // it to the prompt.
+        Area::Console => true,
+        Area::Prompt => selected_image.is_none() && matches!(mode.0, "insert" | "cmd"),
         Area::Sidebar | Area::Details => false,
     };
     rsx! {

@@ -517,20 +517,6 @@ async fn sending_while_completing_closes_the_menu_and_leaves_the_prompt_empty() 
 }
 
 #[tokio::test]
-async fn consuming_the_text_while_completing_closes_the_menu() {
-    let (e, mut rx) = start().await;
-    e.set_candidates(&[Candidate::new("auth/web", "session")])
-        .await
-        .unwrap();
-    e.input("@au").await.unwrap();
-    wait(&mut rx, |_| e.state().popup().is_some()).await;
-    assert!(e.consume_text("@au").await.unwrap());
-    wait(&mut rx, |_| e.state().popup().is_none()).await;
-    e.input("x").await.unwrap();
-    assert_eq!(e.text().await.unwrap(), "x");
-}
-
-#[tokio::test]
 async fn completing_offers_again_after_the_prompt_is_sent() {
     let (e, mut rx) = start().await;
     e.set_candidates(&[Candidate::new("auth/web", "session")])
@@ -736,13 +722,6 @@ async fn a_slash_inside_a_word_offers_no_command() {
 }
 
 #[tokio::test]
-async fn a_slash_tells_the_window_the_commands_are_wanted() {
-    let (e, mut rx) = start().await;
-    e.input("/").await.unwrap();
-    wait(&mut rx, |ev| *ev == Event::CommandsWanted).await;
-}
-
-#[tokio::test]
 async fn the_menu_shows_what_a_command_does_when_it_is_picked() {
     let (e, mut rx) = start().await;
     e.set_commands(&[Candidate::new("/review", "Review code").with_info("[pr]")])
@@ -848,7 +827,6 @@ fn asks(ev: &Event, action: &str) -> bool {
 async fn the_prompt_s_keys_ask_the_window_for_adroit_s_actions() {
     for (keys, action) in [
         ("<C-CR>", "prompt.send"),
-        ("<Tab>", "prompt.take_suggestion"),
         ("<S-Tab>", "console.send Shift+Tab"),
         ("<C-c>", "console.send Escape"),
         ("<C-p>", "prompt.history_prev"),
@@ -982,7 +960,7 @@ async fn path_offers_use_host_answers_without_reading_even_an_absolute_local_dir
 }
 
 #[tokio::test]
-async fn a_frozen_prompt_keeps_its_text_until_that_exact_send_is_consumed() {
+async fn a_frozen_prompt_keeps_its_text_against_typing_until_it_is_taken() {
     let (e, mut rx) = start().await;
     e.input("original").await.unwrap();
     wait(&mut rx, |_| e.state().screen().text()[0] == "original").await;
@@ -990,10 +968,7 @@ async fn a_frozen_prompt_keeps_its_text_until_that_exact_send_is_consumed() {
     e.input("forbidden").await.unwrap();
     assert!(e.settles("&modifiable", Value::from(0)).await);
     assert_eq!(e.text().await.unwrap(), "original");
-    assert!(!e.consume_text("older").await.unwrap());
-    assert_eq!(e.text().await.unwrap(), "original");
-    assert!(e.consume_text("original").await.unwrap());
-    assert_eq!(e.text().await.unwrap(), "");
+    assert_eq!(e.take_text().await.unwrap(), "original");
     assert!(e.settles("&modifiable", Value::from(0)).await);
     e.put_back("restored\n\n").await.unwrap();
     assert_eq!(e.text().await.unwrap(), "restored\n\n");

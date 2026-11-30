@@ -32,9 +32,6 @@ pub struct Intent {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PromptTarget {
     Nothing,
-    Session {
-        id: String,
-    },
     Draft {
         worktree: PathBuf,
         id: adroit_model::DraftId,
@@ -316,7 +313,7 @@ impl Journal {
         if record.intent.stamp != *stamp || record.outcome.is_none() {
             return Err("an uncertain mutation cannot be acknowledged as completed".into());
         }
-        if matches!(&record.outcome, Some(MutationState::Result { answer }) if matches!(answer.as_ref(), adroit_protocol::Answer::Done | adroit_protocol::Answer::Session { .. }))
+        if matches!(&record.outcome, Some(MutationState::Result { answer }) if matches!(answer.as_ref(), adroit_protocol::Answer::Done))
         {
             self.forget_matching_drafts(record.intent.prompt.as_ref())?;
         }

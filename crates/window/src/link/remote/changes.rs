@@ -1,18 +1,14 @@
 //! Mutations cross the wire only after their exact intent is durable.
 
 use super::{Shared, Waiting, lock};
-use adroit_connect::journal::PromptContext;
-use adroit_protocol::{Answer, Ask, Event, MutationStamp, MutationState, Request, Told};
+use adroit_protocol::{Answer, Event, MutationStamp, MutationState, Request, Told};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tokio::sync::{mpsc, oneshot};
 
 pub(super) enum Command {
-    /// Boxed, as a request and its prompt dwarf every other command.
-    Work {
-        request: Box<Request>,
-        prompt: Option<Box<PromptContext>>,
-    },
+    /// Boxed, as a request dwarfs every other command.
+    Work(Box<Request>),
     Query(MutationStamp),
     Draft {
         stamp: MutationStamp,
@@ -25,14 +21,6 @@ pub(super) enum Command {
         checked: bool,
         answered: oneshot::Sender<Result<(), String>>,
     },
-}
-
-pub(super) fn needs_prompt(request: &Request) -> bool {
-    matches!(request, Request::Ask { ask, .. } if matches!(ask.as_ref(), Ask::SubmitPrompt { .. }) || matches!(ask.as_ref(), Ask::StartSession(start) if !start.prompt.is_empty() || !start.images.is_empty()))
-}
-
-pub(super) fn consumes_draft(request: &Request) -> bool {
-    matches!(request, Request::Ask { ask, .. } if matches!(ask.as_ref(), Ask::ConsumeDraft { .. }))
 }
 
 impl Shared {
@@ -60,12 +48,7 @@ impl Shared {
         }
     }
 
-    pub(super) fn change(
-        self: &Arc<Self>,
-        request: Request,
-        prompt: Option<PromptContext>,
-        waiting: Waiting,
-    ) {
+    pub(super) fn change(self: &Arc<Self>, request: Request, waiting: Waiting) {
         let work = lock(&self.work).clone();
         let Some(work) = work else {
             self.answer(
@@ -87,7 +70,7 @@ impl Shared {
             );
             return;
         }
-        if !consumes_draft(&request) && !lock(&self.status).pending.is_empty() {
+        if !lock(&self.status).pending.is_empty() {
             self.answer(
                 &request,
                 &waiting,
@@ -115,23 +98,14 @@ impl Shared {
         let shared = self.clone();
         tokio::spawn(async move {
             let original = request.clone();
-            let has_prompt = prompt.is_some();
-            let changing = tokio::spawn(async move {
-                match prompt {
-                    Some(prompt) => work.mutate_prompt(request, prompt).await,
-                    None => work.mutate(request).await,
-                }
-            })
-            .await;
+            let changing = tokio::spawn(async move { work.mutate(request).await }).await;
             let answer = match changing {
                 Ok(Ok(outcome)) => {
                     let state = outcome.state.clone();
-                    if !has_prompt
-                        && matches!(
-                            state,
-                            MutationState::Result { .. } | MutationState::Rejected { .. }
-                        )
-                        && outcome.problem.is_none()
+                    if matches!(
+                        state,
+                        MutationState::Result { .. } | MutationState::Rejected { .. }
+                    ) && outcome.problem.is_none()
                         && let Some(journal) = lock(&shared.journal).clone()
                         && let Err(text) = journal.acknowledge(&outcome.intent.stamp)
                     {
@@ -230,7 +204,7 @@ impl Shared {
                 self.refresh_changes();
                 let _ = answered.send(result);
             }
-            Command::Work { .. } => {}
+            Command::Work(_) => {}
         }
     }
 

@@ -118,26 +118,6 @@ impl Work {
     /// Errors before admission are returned as errors; after persistence, a
     /// missing reply is an outcome to resolve, never a reason to send again.
     pub async fn mutate(&self, request: Request) -> Result<Outcome, String> {
-        self.change(request, None).await
-    }
-
-    pub async fn mutate_prompt(
-        &self,
-        request: Request,
-        prompt: crate::journal::PromptContext,
-    ) -> Result<Outcome, String> {
-        if !matches!(&request, Request::Ask { ask, .. } if matches!(ask.as_ref(), Ask::SubmitPrompt { .. } | Ask::StartSession(_)))
-        {
-            return Err("prompt context requires a prompt or session-start request".into());
-        }
-        self.change(request, Some(prompt)).await
-    }
-
-    async fn change(
-        &self,
-        request: Request,
-        prompt: Option<crate::journal::PromptContext>,
-    ) -> Result<Outcome, String> {
         if !request.mutates() {
             return Err("only work mutations can be applied".into());
         }
@@ -150,8 +130,7 @@ impl Work {
             Answer::MutationEpoch { epoch } => epoch,
             _ => return Err("remote work host supplied no mutation epoch".into()),
         };
-        let mut intent = Intent::new(&self.info, epoch, request)?;
-        intent.prompt = prompt;
+        let intent = Intent::new(&self.info, epoch, request)?;
         self.journal.prepare(&intent)?;
         let result = tokio::time::timeout(REPLY, async {
             let mut answer = Self::ask(&mut link, intent.apply()).await?;
@@ -481,28 +460,14 @@ mod tests {
         let journal =
             || Arc::new(Journal::open(&dir.path().join("journal"), &info.instance).unwrap());
         let client = Work::new(control.clone(), info.clone(), journal(), None).unwrap();
-        let prompt = crate::journal::PromptContext {
-            target: crate::journal::PromptTarget::Session {
-                id: "session".into(),
-            },
-            text: "日本語の依頼".into(),
-            images: vec![],
+        let request = Request::Ask {
+            asked: 1,
+            ask: Box::new(Ask::MakeEntry {
+                path: "/work/日本語.md".into(),
+                dir: false,
+            }),
         };
-        let outcome = client
-            .mutate_prompt(
-                Request::Ask {
-                    asked: 1,
-                    ask: Box::new(Ask::SubmitPrompt {
-                        session: "session".into(),
-                        agent: adroit_model::Agent::Codex,
-                        text: prompt.text.clone(),
-                        images: vec![],
-                    }),
-                },
-                prompt.clone(),
-            )
-            .await
-            .unwrap();
+        let outcome = client.mutate(request.clone()).await.unwrap();
         assert_eq!(outcome.state, MutationState::Unknown);
         let stamp = outcome.intent.stamp;
         drop(client);
@@ -511,7 +476,7 @@ mod tests {
         drop(client);
         let client = Work::new(control.clone(), info.clone(), journal(), None).unwrap();
         let outcome = client.recover(&stamp).await.unwrap();
-        assert_eq!(outcome.intent.prompt, Some(prompt));
+        assert_eq!(outcome.intent.request, request);
         assert_eq!(
             outcome.state,
             MutationState::Result {
@@ -594,11 +559,9 @@ mod tests {
             let outcome = client
                 .mutate(Request::Ask {
                     asked: 1,
-                    ask: Box::new(Ask::SubmitPrompt {
-                        session: "session".into(),
-                        agent: adroit_model::Agent::Codex,
-                        text: "never admitted".into(),
-                        images: vec![],
+                    ask: Box::new(Ask::MakeEntry {
+                        path: "/work/never admitted".into(),
+                        dir: true,
                     }),
                 })
                 .await

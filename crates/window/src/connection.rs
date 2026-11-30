@@ -525,11 +525,8 @@ fn label(request: &adroit_protocol::Request) -> String {
     use adroit_protocol::{Ask, Request};
     match request {
         Request::Ask { ask, .. } => match ask.as_ref() {
-            Ask::StartSession(start) => format!("Start session: {}", start.name),
-            Ask::SubmitPrompt { .. } => "Send prompt".into(),
             Ask::StartTerminal(start) => format!("Open terminal: {}", start.name),
             Ask::KeepDrafts(_) => "Save drafts".into(),
-            Ask::ConsumeDraft { .. } => "Finish a sent draft".into(),
             Ask::KeepImage { .. } => "Upload an image".into(),
             Ask::MakeEntry { path, dir: true } => format!("Make directory: {}", path.display()),
             Ask::MakeEntry { path, .. } => format!("Make file: {}", path.display()),
@@ -541,8 +538,6 @@ fn label(request: &adroit_protocol::Request) -> String {
             Ask::Clone { typed, .. } => format!("Clone: {typed}"),
             _ => "Change the remote work".into(),
         },
-        Request::Stop { .. } | Request::Kill { .. } => "Stop a remote program".into(),
-        Request::Rename { name, .. } => format!("Rename session: {name}"),
         Request::EndTerminal { .. } => "Close a terminal".into(),
         Request::KeepWorkspace { dir } => format!("Add to the tree: {}", dir.display()),
         Request::DropWorkspace { root } => format!("Remove from the tree: {}", root.display()),
@@ -558,7 +553,6 @@ fn PendingChange(
     #[props(default)] saved: bool,
 ) -> Element {
     let app = use_context::<AppCtx>();
-    let ui = use_context::<crate::shell::Ui>();
     let title = label(&record.intent.request);
     let confirmed = saved
         || matches!(
@@ -568,28 +562,14 @@ fn PendingChange(
                     | adroit_protocol::MutationState::Rejected { .. }
             )
         );
-    let prompt_result = if saved {
-        Some(false)
-    } else {
-        crate::prompts::remote::confirmed(&record.outcome)
-    };
     let saved_stamp = record.intent.stamp.clone();
-    let prompt_record = record.clone();
-    let kept_record = record.clone();
-    let kept_ui = ui.clone();
     let stamp = record.intent.stamp.clone();
     let query_stamp = stamp.clone();
-    let (draft_in, query_in, resolve_in, sent_in, kept_in) = (
-        environment.clone(),
-        environment.clone(),
-        environment.clone(),
-        environment.clone(),
-        environment,
-    );
+    let (draft_in, query_in, resolve_in) = (environment.clone(), environment.clone(), environment);
     rsx! {
         div { class: "pending-change",
             strong { "{title}" }
-            p { if saved { "A durable copy of this unsent draft is retained. Restoring it does not send it." } else if confirmed { "The outcome was confirmed. It has not been marked as handled." } else { "The outcome is unconfirmed and may still finish. This change has not been sent again." } }
+            p { if saved { "A durable copy of this unsent prompt is retained; copy it from here to write it again." } else if confirmed { "The outcome was confirmed. It has not been marked as handled." } else { "The outcome is unconfirmed and may still finish. This change has not been sent again." } }
             if let Some(prompt) = &record.intent.prompt {
                 textarea { readonly: true, value: "{prompt.text}", aria_label: "Retained prompt" }
             }
@@ -603,24 +583,11 @@ fn PendingChange(
                 if !confirmed {
                     Button { onclick: move |_| app.query_remote(&query_in, query_stamp.clone()), "Check outcome" }
                 }
-                if record.intent.prompt.is_none() {
+                if !saved {
                     Button { onclick: move |_| {
                         let resolving = app.resolve_remote(&resolve_in, stamp.clone(), !confirmed);
                         spawn(async move { if let Err(text) = resolving.await { app.status(Some(text)); } });
                     }, if confirmed { "Done" } else { "I checked the work" } }
-                } else {
-                    if prompt_result != Some(false) {
-                        Button { onclick: move |_| {
-                            let (ui, record, sent_in) = (ui.clone(), prompt_record.clone(), sent_in.clone());
-                            spawn(async move { if let Err(text) = ui.handle_remote_prompt(&sent_in, record, true, !confirmed, false).await { app.status(Some(text)); } });
-                        }, if prompt_result == Some(true) { "Clear sent draft" } else { "I checked: it was sent" } }
-                    }
-                    if prompt_result != Some(true) {
-                        Button { onclick: move |_| {
-                            let (ui, record, kept_in) = (kept_ui.clone(), kept_record.clone(), kept_in.clone());
-                            spawn(async move { if let Err(text) = ui.handle_remote_prompt(&kept_in, record, false, !confirmed, true).await { app.status(Some(text)); } });
-                        }, if prompt_result == Some(false) { "Restore draft" } else { "I checked: restore unsent draft" } }
-                    }
                 }
             }
         }

@@ -4,7 +4,6 @@
 
 use std::collections::HashSet;
 
-use adroit_client_core::completion::Completions;
 use adroit_client_core::msg::Msg;
 use adroit_client_core::tab_scroll::TabScroll;
 use adroit_client_core::tree as tree_view;
@@ -20,7 +19,6 @@ use crate::components::{
 };
 use crate::content::{DropAt, Tab, WindowId, thing_code, thing_name};
 use crate::icons::{Icon, IconView};
-use crate::nav;
 use crate::rename::{Place as RenamePlace, SessionName};
 use crate::shell::overlays::menu_opener;
 use adroit_client_core::overlay::context_menu::Target;
@@ -28,11 +26,7 @@ use adroit_client_core::overlay::context_menu::Target;
 /// The bar. `drafted` are the tabs with something written for them kept
 /// aside.
 #[component]
-pub(super) fn TabsBar(
-    completions: ReadSignal<Completions>,
-    drafted: ReadSignal<HashSet<Tab>>,
-    onclose: EventHandler<Target>,
-) -> Element {
+pub(super) fn TabsBar(drafted: ReadSignal<HashSet<Tab>>, onclose: EventHandler<Target>) -> Element {
     let app = use_context::<AppCtx>();
     // Each tab named after what its focused window shows.
     let tabs = use_memo(move || {
@@ -44,14 +38,8 @@ pub(super) fn TabsBar(
             .map(|tab| {
                 let shows = tab.focused().shows.clone();
                 let work = hosts.work(shows.environment());
-                let (t, terms) = (tree_view::listed(work), tree_view::terminals(work));
+                let terms = tree_view::terminals(work);
                 let (state, mark) = match &shows {
-                    Tab::Session(_, id) => nav::find(t, id).map_or((None, None), |(_, s)| {
-                        (
-                            Some(completions.read().state(s).clone()),
-                            session_mark(s.reads_only()),
-                        )
-                    }),
                     Tab::Draft { .. } => {
                         let reader = view
                             .drafts
@@ -67,13 +55,11 @@ pub(super) fn TabsBar(
                     Tab::Terminal(_, _)
                     | Tab::Viewer(_, _)
                     | Tab::Editor(_, _)
-                    | Tab::Drawn { .. }
                     | Tab::GitHub { .. } => (None, None),
                 };
-                let name = crate::content::driven_title(app, &shows)
-                    .or_else(|| tree_view::github_title(work, &shows))
-                    .unwrap_or_else(|| thing_name(t, terms, &shows));
-                let code = thing_code(t, &shows);
+                let name = tree_view::github_title(work, &shows)
+                    .unwrap_or_else(|| thing_name(terms, &app.driven.read(), &shows));
+                let code = thing_code(&app.driven.read(), &shows);
                 (
                     shows,
                     name,
@@ -158,7 +144,7 @@ pub(super) fn TabsBar(
                     }
                     if let Some(runs) = shell { TerminalMark { runs } }
                     if matches!(tab, Tab::Draft { .. }) { PlaceMark { icon: Icon::MessagePlus, size: 13 } }
-                    if let (Tab::Session(environment, id), true) = (&tab, is_active) {
+                    if let (Tab::Driven(environment, id), true) = (&tab, is_active) {
                         SessionName {
                             environment: environment.clone(), id: id.clone(), name: name.clone(), place: RenamePlace::Tab,
                         }

@@ -147,14 +147,6 @@ impl Link {
 
     /// Ask `ask`, now or once the host answers again, and what came of it.
     pub(crate) fn ask(&self, ask: Ask) -> impl Future<Output = Answer> + use<> {
-        self.ask_with_prompt(ask, None)
-    }
-
-    pub(crate) fn ask_with_prompt(
-        &self,
-        ask: Ask,
-        prompt: Option<adroit_connect::journal::PromptContext>,
-    ) -> impl Future<Output = Answer> + use<> {
         let asked = self.asked.fetch_add(1, Ordering::Relaxed) + 1;
         let (answer, answered) = oneshot::channel();
         lock(&self.waiting).insert(asked, answer);
@@ -162,7 +154,7 @@ impl Link {
             asked,
             ask: Box::new(ask),
         };
-        self.requests.send_prompt(request, prompt, &self.waiting);
+        self.requests.send(request, &self.waiting);
         async move {
             answered
                 .await
@@ -194,12 +186,11 @@ pub(crate) fn refusal(answer: Answer) -> String {
 }
 
 /// What the link says again to a host it connects to after the first: what
-/// the window shows, when the user last typed and what the environment is
-/// called, as it last said them.
+/// the window shows and what the environment is called, as it last said
+/// them.
 #[derive(Debug, Default)]
 struct Shown {
     watch: Option<Request>,
-    typed: Option<Request>,
     call: Option<Request>,
 }
 
@@ -207,23 +198,13 @@ impl Shown {
     fn note(&mut self, request: &Request) {
         match request {
             Request::Watch(_) => self.watch = Some(request.clone()),
-            // What was sent when is no longer as long ago when said again.
-            Request::Typed { inputs, .. } => {
-                self.typed = Some(Request::Typed {
-                    inputs: inputs.clone(),
-                    entered: Default::default(),
-                })
-            }
             Request::Call { .. } => self.call = Some(request.clone()),
             _ => {}
         }
     }
 
     fn again(&self) -> impl Iterator<Item = &Request> {
-        self.watch
-            .iter()
-            .chain(self.typed.iter())
-            .chain(self.call.iter())
+        self.watch.iter().chain(self.call.iter())
     }
 }
 

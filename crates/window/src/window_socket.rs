@@ -1,10 +1,9 @@
 //! The sockets the windows of an instance answer on, one for each window by
 //! the number it holds: an `adroit` opened again asks one to come to the
-//! front, and `adroit editor` offers each the input a session handed its
-//! external editor.
+//! front.
 //!
-//! Windows has no such socket: each process there opens a window of its own,
-//! asks none to come to the front and is offered no editor input.
+//! Windows has no such socket: each process there opens a window of its own
+//! and asks none to come to the front.
 #[cfg(unix)]
 use std::io::{BufRead, BufReader, Write};
 #[cfg(unix)]
@@ -14,15 +13,15 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(unix)]
 use std::time::Duration;
 
-use adroit_model::paths::{window_socket, windows_dir};
+#[cfg(unix)]
+use adroit_model::paths::window_socket;
+use adroit_model::paths::windows_dir;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Request {
-    /// Take the text Claude Code handed its external editor in `path`.
-    Editor { path: PathBuf },
     /// Come to the front, for adroit opened again.
     Show,
 }
@@ -30,10 +29,6 @@ pub enum Request {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Response {
-    /// How many lines were taken from Claude Code's input.
-    Taken(usize),
-    /// The window did not ask for the text: the user opened the editor.
-    Declined,
     /// The window came to the front.
     Shown,
     Error(String),
@@ -82,11 +77,6 @@ pub fn open_numbers(windows: &Path) -> Vec<u32> {
 #[derive(Debug)]
 pub struct Listener;
 
-#[cfg(windows)]
-pub fn ask(_: &Path, _: &Request) -> std::io::Result<Response> {
-    Err(std::io::ErrorKind::Unsupported.into())
-}
-
 /// None: no window here answers on a socket.
 #[cfg(windows)]
 pub fn open_numbers(_: &Path) -> Vec<u32> {
@@ -95,6 +85,7 @@ pub fn open_numbers(_: &Path) -> Vec<u32> {
 
 /// Ask each window open in `windows`, lowest number first, until one gives
 /// an answer `wanted` takes; that answer.
+#[cfg(unix)]
 pub fn ask_each(
     windows: &Path,
     request: &Request,
@@ -279,22 +270,10 @@ mod tests {
 
     #[test]
     fn requests_and_answers_keep_the_lines_they_are_written_as() {
-        let written = [
-            (
-                Request::Editor {
-                    path: "/tmp/edit.md".into(),
-                },
-                r#"{"op":"editor","path":"/tmp/edit.md"}"#,
-            ),
-            (Request::Show, r#"{"op":"show"}"#),
-        ];
-        for (request, line) in written {
-            assert_eq!(serde_json::to_string(&request).unwrap(), line);
-            assert_eq!(serde_json::from_str::<Request>(line).unwrap(), request);
-        }
+        let (request, line) = (Request::Show, r#"{"op":"show"}"#);
+        assert_eq!(serde_json::to_string(&request).unwrap(), line);
+        assert_eq!(serde_json::from_str::<Request>(line).unwrap(), request);
         let answered = [
-            (Response::Taken(3), r#"{"taken":3}"#),
-            (Response::Declined, r#""declined""#),
             (Response::Shown, r#""shown""#),
             (Response::Error("no".into()), r#"{"error":"no"}"#),
         ];
@@ -485,21 +464,15 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn each_window_is_asked_in_turn_until_one_takes_what_is_offered() {
         let windows = temp_windows("each");
-        answering(claimed(&windows), Response::Declined);
-        answering(claimed(&windows), Response::Taken(2));
+        answering(claimed(&windows), Response::Error("closing".into()));
+        answering(claimed(&windows), Response::Shown);
         let w = windows.clone();
         let got = tokio::task::spawn_blocking(move || {
-            ask_each(
-                &w,
-                &Request::Editor {
-                    path: "/tmp/p.md".into(),
-                },
-                |r| matches!(r, Response::Taken(_)),
-            )
+            ask_each(&w, &Request::Show, |r| *r == Response::Shown)
         })
         .await
         .unwrap();
-        assert_eq!(got, Some(Response::Taken(2)));
+        assert_eq!(got, Some(Response::Shown));
     }
 
     #[tokio::test]

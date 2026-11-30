@@ -1,4 +1,4 @@
-//! The lightbox: a session's images, one at a time, over the window. It
+//! The lightbox: images, one at a time, over the window. It
 //! only draws and passes on what the mouse does; the view state holds it.
 
 use std::path::PathBuf;
@@ -15,7 +15,6 @@ use dioxus::prelude::*;
 use super::ui::Ui;
 use crate::components::IconButton;
 use crate::icons::{Icon, IconView};
-use crate::pictures;
 
 /// The lightbox open, or nothing.
 #[component]
@@ -45,7 +44,6 @@ fn LightboxOf(shown: Shown) -> Element {
     let mut drag = use_signal(|| None::<Drag>);
     let thing = shown.shown().clone();
     let name = match &thing {
-        Tab::Drawn { width, height, .. } => format!("Image {width} × {height}"),
         Tab::Viewer(_, path) => path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -147,12 +145,9 @@ fn LightboxOf(shown: Shown) -> Element {
     }
 }
 
-/// The picture of `thing`: the copy the window keeps of an image a console
-/// drew, or an image file read whole.
+/// The picture of `thing`, an image file read whole.
 #[component]
 fn LightboxImage(thing: Tab, name: String) -> Element {
-    let ui = use_context::<Ui>();
-    let gallery = ui.local.gallery;
     let path = match &thing {
         Tab::Viewer(_, path) => Some(path.clone()),
         _ => None,
@@ -171,19 +166,7 @@ fn LightboxImage(thing: Tab, name: String) -> Element {
             .flatten()
         }
     });
-    let src: Option<Arc<str>> = match &thing {
-        Tab::Drawn {
-            environment,
-            session,
-            id,
-            ..
-        } => gallery
-            .read()
-            .store
-            .find(environment, session, *id)
-            .map(pictures::kept_shown),
-        _ => file.read().clone().flatten(),
-    };
+    let src: Option<Arc<str>> = file.read().clone().flatten();
     let reading = path_reading(&thing, file.read().is_none());
     rsx! {
         match src {

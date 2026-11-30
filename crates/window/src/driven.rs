@@ -4,12 +4,14 @@
 //! messages.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adroit_client_core::msg::Msg;
+use adroit_connect::files::Files;
 use adroit_connect::streams::{Sending, session};
 use adroit_model::EnvironmentId;
-use adroit_protocol::SessionRequest;
+use adroit_protocol::{PromptImage, SessionRequest};
 use dioxus::prelude::*;
 
 use crate::bridge::AppCtx;
@@ -114,6 +116,77 @@ pub(crate) fn drive(app: AppCtx, environment: EnvironmentId, id: String, request
     });
 }
 
+/// Send `request`, a prompt, to the session `id` of `environment` as [`drive`]
+/// does, once the image files `images` are read into it from its server, in
+/// this order. A file that cannot be read sends nothing: the prompt is told
+/// it did not go, and takes back what it held.
+pub(crate) fn drive_prompt(
+    app: AppCtx,
+    environment: EnvironmentId,
+    id: String,
+    request: SessionRequest,
+    images: Vec<PathBuf>,
+) {
+    let files = app
+        .file_streams()
+        .remove(&environment)
+        .and_then(|files| files.borrow().clone());
+    spawn(async move {
+        match read_images(files, &images).await {
+            Ok(read) => drive(app, environment, id, attached(request, read)),
+            Err(error) => {
+                app.notice(format!("The prompt was not sent: {error}"));
+                app.dispatch(Msg::PromptWent(false));
+            }
+        }
+    });
+}
+
+/// The files at `paths`, each its path and its bytes in base64, as `files`
+/// reads them on the server that kept them.
+async fn read_images(
+    files: Option<Files>,
+    paths: &[PathBuf],
+) -> Result<Vec<(PathBuf, String)>, String> {
+    let files = files.ok_or("the session's server is not connected")?;
+    let mut read = Vec::with_capacity(paths.len());
+    for path in paths {
+        let data = files
+            .read_base64(&path.to_string_lossy())
+            .await
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        read.push((path.clone(), data));
+    }
+    Ok(read)
+}
+
+/// `request` with `images`, each a file's path and its bytes in base64,
+/// attached in this order after any it holds; a request that is not a
+/// prompt is left as it is.
+fn attached(mut request: SessionRequest, images: Vec<(PathBuf, String)>) -> SessionRequest {
+    if let SessionRequest::Prompt { images: held, .. } = &mut request {
+        held.extend(images.into_iter().map(|(path, data)| PromptImage {
+            mime: mime_of(&path).into(),
+            data,
+        }));
+    }
+    request
+}
+
+/// The type of the image at `path`, by its extension.
+fn mime_of(path: &Path) -> &'static str {
+    let extension = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
 /// Ask for the events of the session `id` of `environment` from `from` on.
 pub(crate) fn follow(app: AppCtx, environment: EnvironmentId, id: String, from: u64) {
     if let Some(sending) = stream_of(app, &environment, &id) {
@@ -122,5 +195,63 @@ pub(crate) fn follow(app: AppCtx, environment: EnvironmentId, id: String, from: 
                 tracing::warn!(%environment, id, %error, "the session's events were not asked for");
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prompt(images: Vec<PromptImage>) -> SessionRequest {
+        SessionRequest::Prompt {
+            id: "r1".into(),
+            text: "look".into(),
+            delivery: None,
+            images,
+        }
+    }
+
+    #[test]
+    fn images_read_for_a_prompt_go_with_it_in_the_order_attached_each_typed_by_its_extension() {
+        let read = vec![
+            (PathBuf::from("/kept/b.PNG"), "Ymlu".to_string()),
+            (PathBuf::from("/kept/a.jpeg"), "YQ==".to_string()),
+            (PathBuf::from("/kept/c.jpg"), "Yw==".to_string()),
+        ];
+        let image = |mime: &str, data: &str| PromptImage {
+            mime: mime.into(),
+            data: data.into(),
+        };
+        assert_eq!(
+            attached(prompt(Vec::new()), read),
+            prompt(vec![
+                image("image/png", "Ymlu"),
+                image("image/jpeg", "YQ=="),
+                image("image/jpeg", "Yw=="),
+            ])
+        );
+    }
+
+    #[test]
+    fn an_image_is_typed_by_its_extension_and_anything_else_as_bytes() {
+        let cases = [
+            ("a.png", "image/png"),
+            ("a.jpg", "image/jpeg"),
+            ("a.JPEG", "image/jpeg"),
+            ("a.gif", "image/gif"),
+            ("a.webp", "image/webp"),
+            ("a.tiff", "application/octet-stream"),
+            ("a", "application/octet-stream"),
+        ];
+        for (path, mime) in cases {
+            assert_eq!(mime_of(Path::new(path)), mime, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_request_that_is_not_a_prompt_takes_no_images() {
+        let interrupt = SessionRequest::Interrupt { id: "r1".into() };
+        let read = vec![(PathBuf::from("/kept/a.png"), "YQ==".to_string())];
+        assert_eq!(attached(interrupt.clone(), read), interrupt);
     }
 }

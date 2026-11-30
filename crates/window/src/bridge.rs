@@ -417,13 +417,6 @@ impl AppCtx {
             .insert(id.clone(), environment.target.clone());
         self.listen(id.clone(), events, &link);
         self.keep(crate::hosts::look(*self, id.clone()));
-        if let Err(e) = crate::editor::install_shown(
-            &crate::panes::adroit_program(),
-            &crate::window_socket::windows(),
-            environment,
-        ) {
-            self.status(Some(format!("cannot write the editor script: {e}")));
-        }
         let remote = link.on_work_machine();
         self.dispatch(Msg::EnvironmentOpened {
             environment: id.clone(),
@@ -608,11 +601,7 @@ impl AppCtx {
     pub(crate) fn dispatch(&self, msg: Msg) {
         let mut view = self.view;
         let from_host = matches!(msg, Msg::Host { .. });
-        let asks_input = matches!(msg, Msg::AskInput);
         let mut effects = step(&mut view.write(), msg);
-        if asks_input && let Some(kept) = adroit_client_core::console::input_kept(&view.read()) {
-            crate::keys::trace(|| format!("the session is not asked for its input: {kept}"));
-        }
         if from_host {
             crate::client_settings::apply(&mut view.write().config.settings);
             let zoom = view.read().config.settings.zoom;
@@ -790,20 +779,6 @@ impl AppCtx {
     /// Tell `environment`'s host what the view state does not hold.
     pub(crate) fn tell_host_in(&self, environment: &EnvironmentId, request: Request) {
         self.link_of(environment).send(request);
-    }
-
-    pub(crate) fn ask_prompt(
-        &self,
-        environment: &EnvironmentId,
-        ask: Ask,
-        prompt: adroit_connect::journal::PromptContext,
-    ) -> impl std::future::Future<Output = Answer> + use<> {
-        let link = self.link_of(environment);
-        self.watched(
-            environment.clone(),
-            &link,
-            link.ask_with_prompt(ask, Some(prompt)),
-        )
     }
 
     /// `answer`, from `environment`'s work host through `link`, having
@@ -1121,7 +1096,6 @@ impl AppCtx {
                 }
             }
             effect @ (Effect::Viewer { .. }
-            | Effect::TakeSuggestion { .. }
             | Effect::EndShell { .. }
             | Effect::FilterFocus(_)
             | Effect::PromptOffer(_)
@@ -1145,26 +1119,27 @@ impl AppCtx {
             | Effect::PromptText { .. }
             | Effect::KeepImage { .. }
             | Effect::KeepImageFiles(_)
-            | Effect::AskInput(_)
             | Effect::PromptRecall { .. }
             | Effect::RemoveImage(_)
             | Effect::TakePrompt
-            | Effect::SendPrompt(_)
-            | Effect::StartDraft(_)
             | Effect::PromptSent
             | Effect::PromptRestore { .. }
             | Effect::PromptShow(_)
-            | Effect::Resume { .. }
             | Effect::RestartDaemon(_)
             | Effect::BringBack { .. }
             | Effect::LetGo { .. }
-            | Effect::RunTui { .. }
-            | Effect::TypeInto { .. }) => self.hand(effect),
+            | Effect::RunTui { .. }) => self.hand(effect),
             Effect::Drive {
                 environment,
                 session,
                 request,
             } => crate::driven::drive(*self, environment, session, request),
+            Effect::DrivePrompt {
+                environment,
+                session,
+                request,
+                images,
+            } => crate::driven::drive_prompt(*self, environment, session, request, images),
             Effect::Follow {
                 environment,
                 session,
@@ -1172,11 +1147,6 @@ impl AppCtx {
             } => crate::driven::follow(*self, environment, session, from),
             Effect::Perform(action) => self.perform(action, None),
             Effect::PerformKey(action, key) => self.perform(action, Some(key)),
-            Effect::AskInputAfter(after) => self.later(after, Msg::AskInput),
-            Effect::LapsePull { pull, after } => self.later(after, Msg::PullLapsed(pull)),
-            Effect::LapseCompose { asked, after } => {
-                self.later(after, Msg::ComposeLapsed(asked));
-            }
             Effect::KeepLayout(layout) => layout.save(),
             Effect::ScrollKeysHelp(lines) => crate::keys_help_view::scroll(lines),
             Effect::LapseNotice {
@@ -1381,14 +1351,14 @@ impl AppCtx {
             .unwrap_or_default()
     }
 
-    /// The agent the prompt of `tab` goes to, as the host of its
-    /// environment lists its sessions, read so a component or an effect
-    /// follows it.
+    /// The agent the prompt of `tab` goes to, as the sessions the servers
+    /// drive say, read so a component or an effect follows it.
     pub(crate) fn agent_of(&self, tab: Option<&Tab>) -> adroit_model::Agent {
-        let hosts = self.hosts.read();
-        let tree = adroit_client_core::tree::listed(hosts.work(hosts.environment_of(tab)));
         let settings = &self.config.read().settings;
-        self.content.read().drafts.agent_of(tree, tab, settings)
+        self.content
+            .read()
+            .drafts
+            .agent_of(&self.driven.read(), tab, settings)
     }
 }
 

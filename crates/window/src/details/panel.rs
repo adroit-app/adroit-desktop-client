@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use adroit_client_core::actions::Action;
 use adroit_client_core::msg::Msg;
+use adroit_model::Agent;
 use adroit_model::config::UsageSettings;
 use adroit_model::time::now_ms;
-use adroit_model::{Agent, Process, Session};
 use dioxus::prelude::*;
 
 use super::changes::Repository;
@@ -49,13 +49,11 @@ pub(crate) fn DetailsPanel(
     /// What the worktree is, for the changes and the log.
     kind: Worktree,
     /// When the shown session last took input through its console.
-    live_input_ms: Option<u64>,
     /// The agent of what is shown, whose usage page its usage links.
     agent: Agent,
     /// The keys of each tab, by its place, as its title.
     tab_keys: Vec<String>,
     back_keys: String,
-    on_kill: EventHandler<(Session, Process)>,
     on_menu: EventHandler<LinkMenu>,
 ) -> Element {
     let app = use_context::<AppCtx>();
@@ -122,7 +120,7 @@ pub(crate) fn DetailsPanel(
             if opened_repository {
                 Repository { drill: details.drill.clone(), view, worktree: shown_kind, back_keys: back_keys.clone() }
             } else if opened_row {
-                OpenedRow { back_keys: back_keys.clone(), on_kill }
+                OpenedRow { back_keys: back_keys.clone() }
             } else {
                 for run in body {
                     RunView {
@@ -130,10 +128,8 @@ pub(crate) fn DetailsPanel(
                         run,
                         worktree: worktree.clone(),
                         kind: shown_kind,
-                        live_input_ms,
                         agent,
                         now_ms: clock(),
-                        on_kill,
                         on_menu,
                     }
                 }
@@ -147,10 +143,8 @@ pub(crate) fn DetailsPanel(
                         run,
                         worktree: worktree.clone(),
                         kind: shown_kind,
-                        live_input_ms,
                         agent,
                         now_ms: clock(),
-                        on_kill,
                         on_menu,
                     }
                 }

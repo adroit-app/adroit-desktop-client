@@ -1,8 +1,7 @@
 //! A window onto one session in the daemon: the screen and images it sends,
 //! mirrored as they change, and the input sent to it.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use crate::input::Event as _;
@@ -13,8 +12,8 @@ use felis_client_core::{
 use felis_grid::image_layout::ImageDraw;
 use felis_protocol::MessageKind;
 use felis_protocol::messages::{
-    ConnToClientMsg, GridMsg, ImageMsg, ImageTarget, InputMods, InputMsg, MouseAction, MouseButton,
-    MouseEvent, PushMsg, RequestedDims, SessionInfo, SessionToDaemonMsg, ThemeChannel,
+    ConnToClientMsg, GridMsg, ImageMsg, InputMods, InputMsg, MouseAction, MouseButton, MouseEvent,
+    PushMsg, RequestedDims, SessionInfo, SessionToDaemonMsg, ThemeChannel,
 };
 use felis_transport::local::{ReadHalf, WriteHalf};
 use felis_transport::{ClientDriver, Delivery, Incoming, Payload};
@@ -73,28 +72,12 @@ impl Size {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picture {
     pub url: Arc<str>,
-    /// What the image shows, as [`Drawn::shows`] tells it.
+    /// What the image shows, hashed from its pixels: the same for the same
+    /// pixels.
     pub shows: u64,
     pub size: [u32; 2],
     pub src: [f32; 4],
     pub dst: [f32; 4],
-}
-
-/// An image a program sent, as it first came in whole: straight RGBA8
-/// pixels, `width` by `height`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Drawn {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
-
-impl Drawn {
-    /// What the image shows, hashed: the same for the same pixels, so one
-    /// drawn over the screen is told for the one handed over.
-    pub fn shows(&self) -> u64 {
-        shows(self.width, self.height, &self.rgba)
-    }
 }
 
 fn shows(width: u32, height: u32, rgba: &[u8]) -> u64 {
@@ -104,10 +87,6 @@ fn shows(width: u32, height: u32, rgba: &[u8]) -> u64 {
     h.finish()
 }
 
-/// The most images waiting to be taken; past it the oldest give way, so a
-/// pane nobody takes from holds no more.
-const WAITING: usize = 8;
-
 type Waker = Arc<dyn Fn() + Send + Sync>;
 
 struct State {
@@ -116,10 +95,6 @@ struct State {
     layout: ImageLayout,
     overrides: Overrides,
     palette: Palette,
-    /// Images begun anew, not yet in whole.
-    fresh: HashSet<ImageId>,
-    /// Images in whole since they were last taken, oldest first.
-    drawn: VecDeque<Drawn>,
     /// Each image as a `data:` URL and what it shows, made once for each
     /// generation of it.
     urls: HashMap<ImageId, (u64, Arc<str>, u64)>,
@@ -145,8 +120,6 @@ struct QueuedWrite {
 
 pub struct Pane {
     id: u128,
-    last_input_ms: AtomicU64,
-    last_enter_ms: AtomicU64,
     input: crate::InputPermission,
     state: Arc<Mutex<State>>,
     out: mpsc::UnboundedSender<QueuedWrite>,
@@ -360,8 +333,6 @@ impl Pane {
             layout: ImageLayout::new(),
             overrides: Overrides::default(),
             palette: palette.clone(),
-            fresh: HashSet::new(),
-            drawn: VecDeque::new(),
             urls: HashMap::new(),
             exited: info.exited,
             cell: {
@@ -381,8 +352,6 @@ impl Pane {
         ));
         let pane = Self {
             id,
-            last_input_ms: AtomicU64::new(0),
-            last_enter_ms: AtomicU64::new(0),
             input,
             state,
             out,
@@ -396,32 +365,6 @@ impl Pane {
         });
         pane.resize(size);
         pane
-    }
-
-    /// The latest key, text, paste or mouse input sent to the program since
-    /// this pane attached, in milliseconds since the Unix epoch.
-    pub fn last_input_ms(&self) -> Option<u64> {
-        match self.last_input_ms.load(Ordering::Relaxed) {
-            0 => None,
-            at => Some(at),
-        }
-    }
-
-    /// When the Enter key, which sends what was written, last went to the
-    /// program since this pane attached, as [`Pane::last_input_ms`] tells
-    /// times.
-    pub fn last_enter_ms(&self) -> Option<u64> {
-        match self.last_enter_ms.load(Ordering::Relaxed) {
-            0 => None,
-            at => Some(at),
-        }
-    }
-
-    fn record_input(&self) {
-        if let Ok(elapsed) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-            self.last_input_ms
-                .fetch_max(elapsed.as_millis() as u64, Ordering::Relaxed);
-        }
     }
 
     pub fn id(&self) -> u128 {
@@ -571,12 +514,6 @@ impl Pane {
         out
     }
 
-    /// The images the program sent since they were last taken, oldest
-    /// first, each once, whether still shown or not.
-    pub fn take_drawn(&self) -> Vec<Drawn> {
-        self.state.lock().unwrap().drawn.drain(..).collect()
-    }
-
     /// Send a key, as the program's modes ask; `false` when the key never
     /// reaches a program.
     pub fn key(&self, key: &Key) -> bool {
@@ -586,17 +523,7 @@ impl Pane {
         match key.event() {
             Some(e) => {
                 self.to_bottom();
-                let sent = self.send(InputMsg::Key(e));
-                if sent {
-                    self.record_input();
-                    if *key == Key::new("Enter") {
-                        self.last_enter_ms.store(
-                            self.last_input_ms.load(Ordering::Relaxed),
-                            Ordering::Relaxed,
-                        );
-                    }
-                }
-                sent
+                self.send(InputMsg::Key(e))
             }
             None => false,
         }
@@ -608,9 +535,7 @@ impl Pane {
             return;
         }
         self.to_bottom();
-        if self.send(InputMsg::KeyBytes(text.as_bytes().to_vec())) && !text.is_empty() {
-            self.record_input();
-        }
+        self.send(InputMsg::KeyBytes(text.as_bytes().to_vec()));
     }
 
     /// Paste text, bracketed when the program asks for it.
@@ -619,9 +544,7 @@ impl Pane {
             return;
         }
         self.to_bottom();
-        if self.send(InputMsg::Paste(text.as_bytes().to_vec())) {
-            self.record_input();
-        }
+        self.send(InputMsg::Paste(text.as_bytes().to_vec()));
     }
 
     /// Show the bottom again, as a terminal does when typed into.
@@ -659,9 +582,6 @@ impl Pane {
     /// Click the cell at `col` and `row`, counted from 0, for a program
     /// that asked for the mouse.
     pub fn click(&self, col: usize, row: usize) {
-        if self.input.ticket().is_some() && self.takes_mouse() {
-            self.record_input();
-        }
         self.mouse(MouseButton::Left, MouseAction::Press, col, row);
         self.mouse(MouseButton::Left, MouseAction::Release, col, row);
     }
@@ -675,9 +595,6 @@ impl Pane {
             (s.shadow.mouse_protocol_active(), s.shadow.alt_screen())
         };
         let notches = lines.unsigned_abs().min(200);
-        if notches > 0 && (mouse || alternate) && self.input.ticket().is_some() {
-            self.record_input();
-        }
         if mouse {
             self.send_many((0..notches).map(|_| {
                 Self::mouse_message(
@@ -735,12 +652,6 @@ impl Pane {
         self.send(InputMsg::ColorScheme {
             dark: dark(palette),
         });
-    }
-
-    /// Whether the program wants pastes bracketed, which a program ready
-    /// for input turns on.
-    pub fn bracketed_paste(&self) -> bool {
-        self.state.lock().unwrap().shadow.bracketed_paste()
     }
 
     /// Whether the program has exited, or the daemon let the pane go.
@@ -883,45 +794,14 @@ impl State {
         true
     }
 
-    /// Take one image message in, keeping an image as it comes in whole;
-    /// `false` when it cannot be, and the connection has to end.
+    /// Take one image message in; `false` when it cannot be, and the
+    /// connection has to end.
     fn image(&mut self, msg: &ImageMsg) -> bool {
-        if self.images.apply(msg).is_err() {
-            return false;
-        }
-        match msg {
-            ImageMsg::Header {
-                id,
-                target: ImageTarget::New { .. },
-            } => {
-                self.fresh.insert(*id);
-            }
-            ImageMsg::Delete { id } => {
-                self.fresh.remove(id);
-            }
-            ImageMsg::Complete { id } if self.fresh.remove(id) => {
-                if let Some(image) = self.images.image(*id)
-                    && image.is_complete()
-                {
-                    let mut rgba = Vec::new();
-                    image.write_rgba8(&mut rgba);
-                    if self.drawn.len() == WAITING {
-                        self.drawn.pop_front();
-                    }
-                    self.drawn.push_back(Drawn {
-                        width: image.width,
-                        height: image.height,
-                        rgba,
-                    });
-                }
-            }
-            _ => {}
-        }
-        true
+        self.images.apply(msg).is_ok()
     }
 
-    /// The image `id` as a `data:` URL, and what it shows as
-    /// [`Drawn::shows`] tells it.
+    /// The image `id` as a `data:` URL, and what it shows, hashed from its
+    /// pixels.
     fn url(&mut self, id: ImageId) -> Option<(Arc<str>, u64)> {
         let image = self.images.image(id)?;
         let generation = image.generation();

@@ -33,15 +33,13 @@ pub(crate) struct PromptNeovim {
 }
 
 /// The prompt's Neovim, its card `prompt_width` wide in cells `cell_width`
-/// wide, drawn taller by a row while images are attached. `commands_wanted`
-/// is told when a `/` asks for the agent's commands, and `asked` each action a
-/// key or a command of the prompt asks for.
+/// wide, drawn taller by a row while images are attached. `asked` is told each
+/// action a key or a command of the prompt asks for.
 pub(crate) fn use_prompt_neovim(
     app: AppCtx,
     has_images: Memo<bool>,
     cell_width: Signal<f64>,
     prompt_width: Signal<f64>,
-    commands_wanted: Callback<()>,
     asked: Callback<Action>,
 ) -> PromptNeovim {
     let prompt = PromptNeovim {
@@ -70,7 +68,7 @@ pub(crate) fn use_prompt_neovim(
         }
     });
     use_hook(move || {
-        spawn(async move { prompt.run(app, has_images, commands_wanted, asked).await });
+        spawn(async move { prompt.run(app, has_images, asked).await });
     });
     // The prompt's grid is as wide as its box allows.
     use_effect(move || {
@@ -109,13 +107,7 @@ impl PromptNeovim {
         Some(rows)
     }
 
-    async fn run(
-        self,
-        app: AppCtx,
-        has_images: Memo<bool>,
-        commands_wanted: Callback<()>,
-        asked: Callback<Action>,
-    ) {
+    async fn run(self, app: AppCtx, has_images: Memo<bool>, asked: Callback<Action>) {
         let mut nvim = self.nvim;
         let mut restarts = Restarts::default();
         // Whether the status line tells of a Neovim that could not run.
@@ -145,9 +137,7 @@ impl PromptNeovim {
                     let embedded = Arc::new(e);
                     nvim.set(Some(embedded.clone()));
                     app.dispatch(Msg::PromptRuns(true));
-                    let ended = self
-                        .serve(&embedded, rx, app, has_images, commands_wanted, asked)
-                        .await;
+                    let ended = self.serve(&embedded, rx, app, has_images, asked).await;
                     nvim.set(None);
                     app.dispatch(Msg::PromptRuns(false));
                     kept = ended.left;
@@ -193,7 +183,6 @@ impl PromptNeovim {
         mut rx: mpsc::UnboundedReceiver<NvimEvent>,
         app: AppCtx,
         has_images: Memo<bool>,
-        commands_wanted: Callback<()>,
         asked: Callback<Action>,
     ) -> Ended {
         let mut ended = Ended::default();
@@ -255,7 +244,6 @@ impl PromptNeovim {
                 // it is scrolled to.
                 NvimEvent::Yank { .. } | NvimEvent::Scrolled { .. } => {}
                 NvimEvent::Shell(on) => app.dispatch(Msg::PromptShell(on)),
-                NvimEvent::CommandsWanted => commands_wanted(()),
                 NvimEvent::PathsWanted { id, root, typed } => {
                     let _ = paths.send(Some((id, root, typed)));
                 }

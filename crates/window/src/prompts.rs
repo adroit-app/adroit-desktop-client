@@ -1,8 +1,6 @@
 //! What is written in the prompt for each tab. The prompt holds the shown
 //! tab's text; the others' is kept aside until their tab is shown again.
 
-pub(crate) mod remote;
-
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +13,6 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
 use adroit_client_core::msg::Msg;
-use adroit_model::EnvironmentId;
 use adroit_protocol::{Answer, Ask, Drafts as KeptDrafts};
 
 use crate::bridge::AppCtx;
@@ -36,19 +33,6 @@ pub enum Op {
     /// The shown tab's text, with the tab it was written for, leaving the
     /// prompt empty.
     Take(oneshot::Sender<Taken>),
-    /// The prompt written for a tab of the environment, sent: its draft
-    /// is cleared, unless a newer one was written.
-    Consume(
-        EnvironmentId,
-        Box<adroit_connect::journal::PromptContext>,
-        oneshot::Sender<bool>,
-    ),
-    /// The prompt written for a tab of the environment, not sent: put back.
-    Recover(
-        EnvironmentId,
-        Box<adroit_connect::journal::PromptContext>,
-        oneshot::Sender<bool>,
-    ),
     Attach(PathBuf),
     RemoveImage(PathBuf),
     RestoreImages(Option<Tab>, Vec<PathBuf>),
@@ -301,15 +285,7 @@ pub(crate) fn keeper(nvim: Signal<Option<Arc<Embedded>>>, app: AppCtx) -> Prompt
                         put_draft(&mut drafts, &mut opened, text, put).await;
                     }
                     Op::Take(reply) => {
-                        // Taken only once seen through, when the tab is of
-                        // an environment on a work machine.
-                        let remote = app
-                            .remote_status_of(
-                                app.hosts.peek().environment_of(drafts.shown().as_ref()),
-                            )
-                            .is_some();
                         let text = match &nv {
-                            Some(nv) if remote => nv.text().await.ok(),
                             Some(nv) => nv.take_text().await.ok(),
                             None => None,
                         };
@@ -317,47 +293,7 @@ pub(crate) fn keeper(nvim: Signal<Option<Arc<Embedded>>>, app: AppCtx) -> Prompt
                             deferred.push_front(Op::Take(reply));
                             break;
                         };
-                        let attachments = if remote {
-                            images.current().to_vec()
-                        } else {
-                            images.take()
-                        };
-                        let _ = reply.send((drafts.shown().clone(), text, attachments));
-                    }
-                    Op::Consume(sent_in, context, reply) => {
-                        let tab = remote::target(&context, &sent_in);
-                        let handled = if drafts.shown() == &tab {
-                            match &nv {
-                                Some(nv) => nv.consume_text(&context.text).await.is_ok(),
-                                None => false,
-                            }
-                        } else {
-                            drafts.consume_hidden(&tab, &context.text);
-                            true
-                        };
-                        if handled {
-                            images.consume(&tab, &context.images);
-                        }
-                        // A newer draft is deliberately preserved.
-                        let _ = reply.send(handled);
-                    }
-                    Op::Recover(sent_in, context, reply) => {
-                        let restored = if drafts.shown() == &remote::target(&context, &sent_in) {
-                            match &nv {
-                                Some(nv) => match nv.text().await {
-                                    Ok(text) if text == context.text => true,
-                                    Ok(text) if text.is_empty() => put(context.text.clone()).await,
-                                    _ => false,
-                                },
-                                None => false,
-                            }
-                        } else {
-                            false
-                        };
-                        if restored && images.current().is_empty() {
-                            images.add(context.images);
-                        }
-                        let _ = reply.send(restored);
+                        let _ = reply.send((drafts.shown().clone(), text, images.take()));
                     }
                     Op::Save => {}
                     Op::Saved(saved) => {
@@ -409,6 +345,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use adroit_model::EnvironmentId;
 
     #[test]
     fn remote_draft_loading_retries_initial_connection_failures() {
@@ -424,10 +361,10 @@ mod tests {
     #[tokio::test]
     async fn a_failed_tab_restore_keeps_both_drafts_until_the_prompt_can_take_it() {
         for closing in [false, true] {
-            let old = Some(Tab::Session(EnvironmentId::unbound(), "old".into()));
-            let next = Some(Tab::Session(EnvironmentId::unbound(), "next".into()));
+            let old = Some(Tab::Driven(EnvironmentId::unbound(), "old".into()));
+            let next = Some(Tab::Driven(EnvironmentId::unbound(), "next".into()));
             let mut drafts = Drafts::restored(
-                BTreeMap::from([("session:next".into(), "next draft".into())]),
+                BTreeMap::from([("driven:next".into(), "next draft".into())]),
                 &EnvironmentId::unbound(),
             );
             drafts.turn_to(old);
@@ -443,12 +380,12 @@ mod tests {
             })
             .await;
             assert_eq!(
-                drafts.saved("").get("session:next").map(String::as_str),
+                drafts.saved("").get("driven:next").map(String::as_str),
                 Some("next draft")
             );
             if !closing {
                 assert_eq!(
-                    drafts.saved("").get("session:old").map(String::as_str),
+                    drafts.saved("").get("driven:old").map(String::as_str),
                     Some("old draft")
                 );
             }
@@ -469,10 +406,10 @@ mod tests {
 
     #[tokio::test]
     async fn failed_initial_restore_retains_the_identity_switch_and_take_reply_for_retry() {
-        let old = Some(Tab::Session(EnvironmentId::unbound(), "old".into()));
-        let next = Some(Tab::Session(EnvironmentId::unbound(), "next".into()));
+        let old = Some(Tab::Driven(EnvironmentId::unbound(), "old".into()));
+        let next = Some(Tab::Driven(EnvironmentId::unbound(), "next".into()));
         let mut drafts = Drafts::restored(
-            BTreeMap::from([("session:old".into(), "old draft".into())]),
+            BTreeMap::from([("driven:old".into(), "old draft".into())]),
             &EnvironmentId::unbound(),
         );
         drafts.turn_to(old.clone());
@@ -487,7 +424,7 @@ mod tests {
         assert!(!opened);
         assert_eq!(*drafts.shown(), old);
         assert_eq!(
-            drafts.saved("").get("session:old").map(String::as_str),
+            drafts.saved("").get("driven:old").map(String::as_str),
             Some("old draft")
         );
         let mut restored = String::new();
@@ -501,7 +438,7 @@ mod tests {
         };
         drafts.show(next, restored);
         assert_eq!(
-            drafts.saved("").get("session:old").map(String::as_str),
+            drafts.saved("").get("driven:old").map(String::as_str),
             Some("old draft")
         );
 

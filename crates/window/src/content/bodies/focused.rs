@@ -14,7 +14,6 @@ use crate::bridge::AppCtx;
 use crate::components::Keys;
 use crate::console::{Composer, ConsoleScreen, Consoles, Hub, ReaderScreen};
 use crate::keymap::Context;
-use crate::nav;
 use crate::prompts::Op;
 
 #[component]
@@ -47,7 +46,6 @@ pub(crate) fn FocusedBody() -> Element {
     let active_tab = content.active().cloned();
     let hosts = app.hosts.read();
     let work = hosts.work(hosts.environment_of(active_tab.as_ref()));
-    let tree = tree_view::listed(work);
     let (current_profile, offered) = {
         let config = app.config.read();
         let settings = &config.settings;
@@ -62,7 +60,7 @@ pub(crate) fn FocusedBody() -> Element {
         (
             content
                 .drafts
-                .profile_of(tree, active_tab.as_ref(), settings),
+                .profile_of(&app.driven.read(), active_tab.as_ref(), settings),
             offered,
         )
     };
@@ -70,16 +68,9 @@ pub(crate) fn FocusedBody() -> Element {
         .as_ref()
         .and_then(|tab| hub.panes.borrow().get(tab).cloned());
     let console_background = hub.palette.read().background.hex();
-    let (reading, passing, dialog) = {
+    let (reading, passing) = {
         let console = app.console.read();
-        (console.reading, console.direct, console.dialog)
-    };
-    // The session shown waits on an answer, its own or a dialog's.
-    let answering = match &active_tab {
-        Some(Tab::Session(_, id)) => {
-            dialog || nav::find(tree, id).is_some_and(|(_, s)| s.state.takes_every_key())
-        }
-        _ => false,
+        (console.reading, console.direct)
     };
     // The images on the console's screen, which is the last of the lines the
     // reader holds, moved as the reader is scrolled over them.
@@ -104,9 +95,6 @@ pub(crate) fn FocusedBody() -> Element {
         Vec::new()
     };
     let target = match &active_tab {
-        Some(Tab::Session(_, id)) => nav::find(tree, id)
-            .map(|(_, s)| s.name.clone())
-            .unwrap_or_else(|| id.clone()),
         Some(Tab::Terminal(_, n)) => tree_view::terminals(work)
             .iter()
             .find(|s| s.id == *n)
@@ -120,7 +108,6 @@ pub(crate) fn FocusedBody() -> Element {
             .unwrap_or_else(|| id.clone()),
         Some(Tab::Draft { .. }) => "new session".into(),
         Some(Tab::Viewer(_, path) | Tab::Editor(_, path)) => file_name(path),
-        Some(Tab::Drawn { width, height, .. }) => format!("Image {width} × {height}"),
         Some(tab @ Tab::GitHub { number, .. }) => {
             tree_view::github_title(work, tab).unwrap_or_else(|| format!("#{number}"))
         }
@@ -222,7 +209,7 @@ pub(crate) fn FocusedBody() -> Element {
             if passing && area == Area::Console {
                 div { class: "direct-banner",
                     span { class: "direct-banner-title", "Passing every key" }
-                    span { "to the session. " Keys { keys: "Esc" } " stops, " Keys { keys: "Ctrl-c" } " sends Esc." }
+                    span { "to the program. " Keys { keys: "Esc" } " stops, " Keys { keys: "Ctrl-c" } " sends Esc." }
                 }
             }
             if prompt_shown {
@@ -246,7 +233,6 @@ pub(crate) fn FocusedBody() -> Element {
                     view: prompt_view(),
                     rows: prompt_rows(),
                     shell: prompt_shell,
-                    answering,
                     images: shown_images,
                     image_keys: km.keys_for(Context::Prompt, &Action::PromptImages),
                     selected_image,

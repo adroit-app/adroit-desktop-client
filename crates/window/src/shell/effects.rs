@@ -1,6 +1,6 @@
 //! What the view state asks of what lives in the window: the panes, the
-//! prompt's Neovim and keeper, the console's reader, starting sessions and
-//! shells, and the images and viewers it shows.
+//! prompt's Neovim and keeper, the console's reader, starting terminals,
+//! and the images and viewers it shows.
 
 use adroit_client_core::effect::Effect;
 use adroit_nvim::notation;
@@ -25,7 +25,6 @@ impl Ui {
     /// Carry out `effect`, which the window holds the means of.
     fn run(&self, effect: Effect) {
         match effect {
-            Effect::Resume { environment, past } => self.resume(environment, past),
             Effect::RestartDaemon(environment) => self.restart_daemon(environment),
             Effect::BringBack { environment, ids } => self.bring_back(environment, ids),
             Effect::LetGo { environment, ids } => self.let_go(environment, ids),
@@ -45,27 +44,15 @@ impl Ui {
                 target,
                 then,
             } => self.clone_repository(environment, target, then),
-            Effect::StartDraft(start) => self.start_draft(*start),
-            Effect::TypeInto { tab, typing } => self.type_into_tab(tab, typing),
             Effect::Palette(colours) => self.repaint(&colours),
-            // A session no longer listed has nothing to show; its pane is
-            // closed, and the images its console drew are not kept.
+            // A terminal no longer listed has nothing to show; its pane is
+            // closed.
             Effect::KeepPanes {
                 environment,
-                sessions,
                 terminals,
-            } => self.keep_panes(&environment, &sessions, &terminals),
+            } => self.keep_panes(&environment, &terminals),
             Effect::EndShell { environment, id } => self.end_shell(&environment, id),
-            Effect::AskInput(tab) => self.ask_input(tab),
             Effect::TakePrompt => self.take_prompt(),
-            Effect::SendPrompt(taken) => self.send_prompt(*taken),
-            Effect::TakeSuggestion {
-                key,
-                session,
-                hands_back,
-                no_images,
-                tab,
-            } => self.take_suggestion(key, session, hands_back, no_images, tab),
             Effect::ConsoleLive => self.console_live(),
             Effect::FilterFocus(on) => self.local.focus_filter(on),
             Effect::Viewer { window, action, .. } => {
@@ -242,10 +229,6 @@ impl Ui {
                 let _ = prompts.send(Op::Sent);
             }
             Effect::PromptRestore { tab, text, images } => {
-                let environment = self.app.hosts.peek().environment_of(tab.as_ref()).clone();
-                if self.app.remote_status_of(&environment).is_some() {
-                    return;
-                }
                 let lines: Vec<String> = text.lines().map(String::from).collect();
                 let _ = prompts.send(Op::RestoreImages(tab.clone(), images));
                 let _ = prompts.send(Op::Add(tab, lines, None));

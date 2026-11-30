@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use adroit_client_core::msg::Msg;
 use adroit_nvim::{Embedded, UiState};
 use adroit_protocol::{Answer, Ask};
 use adroit_term::{Daemon, Palette, Pane};
@@ -199,14 +198,9 @@ pub fn ConsoleScreen(tab: Tab, frame: Signal<u64>, cell_width: f64, focused: boo
     let rows = screen.rows as f64;
     let mut frame = frame;
     let mut rest = use_signal(|| 0.0);
-    // An image the session drew is looked at whole rather than clicked
-    // through to the program, which a picture gives nothing to point at.
     let onclick = {
-        let (pane, pictures) = (pane.clone(), pictures.clone());
-        move |at: (usize, usize)| match drawn_at(&tab, &pictures, at) {
-            Some(thing) => app.dispatch(Msg::LightboxOpen(thing)),
-            None => pane.click(at.0, at.1),
-        }
+        let pane = pane.clone();
+        move |at: (usize, usize)| pane.click(at.0, at.1)
     };
     let onwheel = {
         let pane = pane.clone();
@@ -301,27 +295,6 @@ pub fn ReaderScreen(
     }
 }
 
-/// The image of `pictures` drawn on top over the cell `at`, by column and
-/// row, as the image viewer shows the copy kept of it; only a session's
-/// images are kept.
-fn drawn_at(tab: &Tab, pictures: &[adroit_term::Picture], at: (usize, usize)) -> Option<Tab> {
-    let Tab::Session(environment, session) = tab else {
-        return None;
-    };
-    let (x, y) = (at.0 as f32 + 0.5, at.1 as f32 + 0.5);
-    let p = pictures.iter().rev().find(|p| {
-        let [left, top, w, h] = p.dst;
-        (left..left + w).contains(&x) && (top..top + h).contains(&y)
-    })?;
-    Some(Tab::Drawn {
-        environment: environment.clone(),
-        session: session.clone(),
-        id: p.shows,
-        width: p.size[0],
-        height: p.size[1],
-    })
-}
-
 /// The cell, by column and row, at `x` and `y` pixels from the grid's top left.
 fn cell_at(x: f64, y: f64, cell_width: f64, cell_height: f64) -> (usize, usize) {
     let cell = |at: f64, size: f64| (at / size).floor().max(0.0) as usize;
@@ -376,8 +349,6 @@ pub fn Composer(
     rows: usize,
     /// Whether what is written is a shell line for the session.
     shell: bool,
-    /// Whether the keys typed here answer the session waiting above instead.
-    answering: bool,
     images: Vec<std::path::PathBuf>,
     selected_image: Option<std::path::PathBuf>,
     image_keys: Option<String>,
@@ -440,10 +411,9 @@ pub fn Composer(
     rsx! {
         div {
             class: format!(
-                "prompt{}{}{}",
+                "prompt{}{}",
                 if focused { " focused" } else { "" },
                 if shell { " shell" } else { "" },
-                if answering { " answering" } else { "" },
             ),
             // Stopped here, or the console around the card takes the keys back.
             onmousedown: move |e: Event<MouseData>| {
@@ -478,7 +448,7 @@ pub fn Composer(
                     class: "prompt-lines",
                     style: "min-height:{lines_height(rows, prompt.as_ref().map(|(s, ..)| s.lines.len()), ch)}px",
                     if let Some((screen, _, cmd, _)) = &prompt {
-                        ScreenView { screen: screen.clone(), cell_width: cw, show_cursor: focused && cmd.is_none() && !answering && selected_image.is_none() }
+                        ScreenView { screen: screen.clone(), cell_width: cw, show_cursor: focused && cmd.is_none() && selected_image.is_none() }
                     }
                 }
                 if let Some((screen, popup, _, _)) = &prompt {
@@ -557,9 +527,7 @@ pub fn Composer(
                         KeyHint { keys: k, does: "images" }
                     }
                 }
-                if answering {
-                    span { class: "prompt-foot-answering", "keys answer above" }
-                } else if let Some(k) = send_keys {
+                if let Some(k) = send_keys {
                     KeyHint { keys: k, does: "send" }
                 }
             }
@@ -570,45 +538,6 @@ pub fn Composer(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn picture(shows: u64, dst: [f32; 4]) -> adroit_term::Picture {
-        adroit_term::Picture {
-            url: "data:".into(),
-            shows,
-            size: [64, 32],
-            src: [0.0, 0.0, 64.0, 32.0],
-            dst,
-        }
-    }
-
-    #[test]
-    fn a_click_on_a_session_s_image_finds_the_topmost_one_under_it_as_its_resources_name_it() {
-        let session = Tab::Session(adroit_model::EnvironmentId::default(), "a".into());
-        let pictures = [
-            picture(1, [0.0, 0.0, 4.0, 2.0]),
-            picture(2, [2.0, 1.0, 4.0, 2.0]),
-        ];
-        let drawn = |id| Tab::Drawn {
-            environment: adroit_model::EnvironmentId::default(),
-            session: "a".into(),
-            id,
-            width: 64,
-            height: 32,
-        };
-        // (cell clicked, what is found)
-        let cases = [
-            ((0, 0), Some(drawn(1))),
-            ((3, 1), Some(drawn(2))),
-            ((5, 2), Some(drawn(2))),
-            ((6, 0), None),
-            ((0, 2), None),
-        ];
-        for (at, want) in cases {
-            assert_eq!(drawn_at(&session, &pictures, at), want, "{at:?}");
-        }
-        let terminal = Tab::Terminal(adroit_model::EnvironmentId::default(), 1);
-        assert_eq!(drawn_at(&terminal, &pictures, (0, 0)), None);
-    }
 
     #[test]
     fn attached_prompts_use_their_actual_text_rows_instead_of_the_minimum() {

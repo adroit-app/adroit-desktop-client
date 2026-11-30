@@ -6,15 +6,13 @@ use adroit_client_core::actions::Action;
 use adroit_client_core::content::{Area, Axis};
 use adroit_client_core::keymap::Context;
 use adroit_client_core::msg::Msg;
-use adroit_client_core::overlay::confirm::Ask;
 use adroit_client_core::overlay::context_menu::{Reach, Target};
-use adroit_model::{Process, Session};
 use dioxus::prelude::*;
 
 use super::Ui;
 use super::panels::{self, Splitter};
 use crate::content::ContentPanel;
-use crate::details::{self, Entry};
+use crate::details;
 use crate::layout::Side;
 use crate::nav::Item;
 use crate::tree::{RowContext, RowEvents, TreePanel};
@@ -131,8 +129,6 @@ pub(crate) fn Body() -> Element {
             ContentPanel {
                 focused: matches!(area, Area::Console | Area::Prompt),
                 viewer_command: local.viewer_command,
-                gallery: local.gallery,
-                completions,
                 drafted,
                 boxes: local.win_boxes,
                 frame: local.frame,
@@ -175,13 +171,6 @@ fn DetailsSide(focused: bool, shown: bool) -> Element {
             workspace.is_some_and(|w| !w.git) && !jj
         })
     };
-    let live_input_ms = active.as_ref().and_then(|tab| {
-        ui.hub
-            .panes
-            .borrow()
-            .get(tab)
-            .and_then(|pane| pane.last_input_ms())
-    });
     let agent = app.agent_of(active.as_ref());
     let (tab_keys, back_keys) = {
         let chrome = app.chrome.read();
@@ -209,15 +198,9 @@ fn DetailsSide(focused: bool, shown: bool) -> Element {
             details::DetailsPanel {
                     worktree: current.as_ref().map(|p| p.worktree.clone()),
                     kind: if outside_git { details::Worktree::OutsideGit } else { details::Worktree::Repository },
-                    live_input_ms,
                     agent,
                     tab_keys,
                     back_keys,
-                    on_kill: move |(session, process): (Session, Process)| {
-                        if let Some(ask) = Ask::kill_process(&app.shown_environment(), Some(&session), Some(&Entry::Process(process))) {
-                            app.dispatch(Msg::Confirm(Box::new(ask)));
-                        }
-                    },
                     on_menu: move |m: details::LinkMenu| {
                         app.dispatch(Msg::MenuOpen { x: m.x, y: m.y, target: Target::Link { at: m.at, file: m.file }, reach: Reach::Here });
                     },

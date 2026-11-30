@@ -6,17 +6,16 @@ use std::path::Path;
 
 use adroit_client_core::msg::Msg;
 use adroit_client_core::overlay::context_menu::{Reach, Target};
-use adroit_client_core::settings::Settings;
 use adroit_client_core::tree;
 use adroit_model::github::{Listing, Standing};
-use adroit_model::{EnvironmentId, InboxItem, TerminalSession, Tree};
+use adroit_model::{EnvironmentId, TerminalSession, Tree};
 use dioxus::prelude::*;
 
 use crate::bridge::AppCtx;
 use crate::completion::Completions;
 use crate::components::{
-    AgentBadge, DraftMark, FileLook, FileRow, IconButton, ListRow, PlaceMark, SessionMark,
-    StateGlyph, TerminalMark, glyph, runs_of, session_mark,
+    DraftMark, FileLook, FileRow, IconButton, ListRow, PlaceMark, StateGlyph, TerminalMark, glyph,
+    runs_of,
 };
 use crate::connection;
 use crate::content::Tab;
@@ -38,7 +37,7 @@ pub(crate) fn row_tip(item: &Item) -> &'static str {
         Item::Worktree(_, _) => {
             "A worktree: a checkout of the repository, on a branch of its own. A click folds or unfolds it; Enter or l unfolds it while folded, else opens its session; n starts a session in it, s a shell"
         }
-        Item::Session(_, _) | Item::Waiting(_, _) => "A session. Enter opens it",
+        Item::Waiting(_, _) => "A session waiting on you. Enter opens it",
         Item::Driven(..) => {
             "A session Adroit drives through its agent's protocol and draws from its events. Enter opens it"
         }
@@ -77,15 +76,13 @@ fn checks_glyph(standing: Standing) -> (&'static str, Icon, &'static str) {
     }
 }
 
-/// The label of the agent a session's row runs, and the profile it started
-/// from as `settings` name it.
-pub(crate) fn row_badge(tree: &Tree, settings: &Settings, item: &Item) -> Option<String> {
-    match item {
-        Item::Session(_, id) | Item::Waiting(_, id) => nav::find(tree, id).map(|(_, s)| {
-            settings.started_as(s.agent, &s.profile, s.home.as_deref(), &s.profile_name)
-        }),
-        _ => None,
-    }
+/// What a driven session's row says beside its name: the code it keeps, or
+/// else its agent.
+fn driven_meta(summary: &adroit_protocol::SessionSummary) -> String {
+    summary
+        .code
+        .clone()
+        .unwrap_or_else(|| summary.agent.clone())
 }
 
 /// Whether `shown` shows the file at `path`: in its viewer, or in the Neovim
@@ -280,10 +277,6 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
             }
         };
     }
-    let mark = match &own {
-        Item::Session(_, id) => nav::find(t, id).and_then(|(_, s)| session_mark(s.reads_only())),
-        _ => None,
-    };
     let (kind, text, meta, glyph_class) = match &own {
         Item::Workspace(_, root) => {
             let name = t
@@ -335,27 +328,13 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
             };
             ("group", heading.name().to_string(), count, None)
         }
-        Item::Session(_, id) => {
-            let s = nav::find(t, id).map(|(_, s)| s.clone());
-            (
-                "",
-                s.as_ref()
-                    .map(|s| s.name.clone())
-                    .unwrap_or_else(|| id.clone()),
-                s.as_ref()
-                    .and_then(|s| s.code.as_ref())
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-                s.map(|s| glyph(context.completions.read().state(&s))),
-            )
-        }
         Item::Driven(environment, _, id) => {
             let driven = app.driven.read();
             let session = driven.get(environment, id);
             (
                 "",
                 session.map(|d| d.title()).unwrap_or_else(|| id.clone()),
-                session.map(|d| d.summary.agent.clone()).unwrap_or_default(),
+                session.map(|d| driven_meta(&d.summary)).unwrap_or_default(),
                 session.map(|d| glyph(&d.state())),
             )
         }
@@ -405,9 +384,6 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
     let indent = 14 * view.depth(&it);
     // The tabs of the content that show it.
     let chips = match &own {
-        Item::Session(environment, id) => {
-            content_now.tabs_showing(&Tab::Session(environment.clone(), id.clone()))
-        }
         Item::Driven(environment, _, id) => {
             content_now.tabs_showing(&Tab::Driven(environment.clone(), id.clone()))
         }
@@ -428,11 +404,6 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
     let place_icon = place_icon(&it, t, open);
     // What the console shows stands out wherever the selection is.
     let kind = match &own {
-        Item::Session(environment, id)
-            if shows == Some(Tab::Session(environment.clone(), id.clone())) =>
-        {
-            format!("{kind} shown")
-        }
         Item::Driven(environment, _, id)
             if shows == Some(Tab::Driven(environment.clone(), id.clone())) =>
         {
@@ -465,10 +436,10 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
         _ => None,
     };
     let has_draft = match &own {
-        Item::Session(environment, id) | Item::Waiting(environment, id) => context
+        Item::Driven(environment, _, id) | Item::Waiting(environment, id) => context
             .drafted
             .read()
-            .contains(&Tab::Session(environment.clone(), id.clone())),
+            .contains(&Tab::Driven(environment.clone(), id.clone())),
         _ => false,
     };
     // A session listed twice takes its new name on one row: the selected
@@ -476,7 +447,6 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
     let renames_here = is_sel
         || (!matches!(it, Item::Gathered(_))
             && view.selected.as_ref().map(Item::own) != Some(&own));
-    let badge = row_badge(t, &app.config.read().settings, &own);
     let here = it.clone();
     let start = it.clone();
     let close = it.clone();
@@ -496,7 +466,7 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
             }
             if let Some(runs) = terminal { TerminalMark { runs } }
             span { class: "list-row-name",
-                if let Item::Session(environment, id) = &own
+                if let Item::Driven(environment, _, id) = &own
                     && renames_here
                 {
                     SessionName {
@@ -504,16 +474,12 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
                     }
                 } else { "{text}" }
             }
-            SessionMark { mark }
             if has_draft {
                 DraftMark {}
             }
             span { class: "list-row-meta", "{meta}" }
             if !chips.is_empty() {
                 span { class: "tab-where", title: "The tabs showing it", "{chips}" }
-            }
-            if let Some(label) = badge {
-                AgentBadge { label }
             }
             if starts {
                 IconButton {
@@ -541,26 +507,29 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
     }
 }
 
-/// A session waiting on the user, listed again below the tree.
+/// A session waiting on the user, listed again below the tree: what it is
+/// called, the folder it works in and what it waits for.
 #[component]
-pub(crate) fn WaitingRow(environment: EnvironmentId, waiting: InboxItem, on: RowEvents) -> Element {
+pub(crate) fn WaitingRow(environment: EnvironmentId, id: String, on: RowEvents) -> Element {
     let app = use_context::<AppCtx>();
-    let item = Item::Waiting(environment.clone(), waiting.session.id.clone());
+    let item = Item::Waiting(environment.clone(), id.clone());
     let is_sel = app.tree.read().selected.as_ref() == Some(&item);
-    let shown = app.content.read().active()
-        == Some(&Tab::Session(
-            environment.clone(),
-            waiting.session.id.clone(),
-        ));
-    let badge = {
-        let hosts = app.hosts.read();
-        row_badge(
-            tree::listed(hosts.work(&environment)),
-            &app.config.read().settings,
-            &item,
-        )
+    let shown = app.content.read().active() == Some(&Tab::Driven(environment.clone(), id.clone()));
+    let (name, sub) = {
+        let driven = app.driven.read();
+        let session = driven.get(&environment, &id);
+        let name = session.map_or_else(|| id.clone(), |d| d.title());
+        let sub = session
+            .map(|d| {
+                let dir = short(Path::new(&d.summary.dir));
+                match d.waits_for() {
+                    Some(why) => format!("{dir} · {why}"),
+                    None => dir,
+                }
+            })
+            .unwrap_or_default();
+        (name, sub)
     };
-    let sub = format!("{} · {}", waiting.workspace, waiting.wait);
     let target = Target::Row(item.clone());
     rsx! {
         ListRow {
@@ -572,14 +541,8 @@ pub(crate) fn WaitingRow(environment: EnvironmentId, waiting: InboxItem, on: Row
                 IconView { icon: Icon::Bell, size: 13 }
             }
             div { class: "sidebar-inbox-text",
-                span { class: "list-row-name",
-                    "{waiting.session.name}"
-                    SessionMark { mark: session_mark(waiting.session.reads_only()) }
-                }
+                span { class: "list-row-name", "{name}" }
                 span { class: "sidebar-inbox-sub", "{sub}" }
-            }
-            if let Some(label) = badge {
-                AgentBadge { label }
             }
         }
     }
@@ -645,43 +608,29 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_session_badges_identify_the_agent_even_when_names_match() {
-        use adroit_model::Agent;
-
-        let sessions = [Agent::Claude, Agent::Codex].map(|agent| {
-            session(agent.key())
-                .agent(agent)
-                .name("Review")
-                .cwd("/project")
-        });
-        let tree = tree().sessions(sessions).build();
-        let settings = Settings::default();
-        for (id, label) in [("claude", "Claude Code"), ("codex", "Codex")] {
-            let badge = |item| row_badge(&tree, &settings, &item);
-            assert_eq!(
-                badge(Item::Session(EnvironmentId::unbound(), id.into())).as_deref(),
-                Some(label)
-            );
-            assert_eq!(
-                badge(Item::Waiting(EnvironmentId::unbound(), id.into())).as_deref(),
-                Some(label)
-            );
-        }
-        for item in [
-            Item::Workspace(EnvironmentId::unbound(), "/project".into()),
-            Item::Worktree(EnvironmentId::unbound(), "/project".into()),
-            Item::Terminal(EnvironmentId::unbound(), 1),
-            Item::Session(EnvironmentId::unbound(), "missing".into()),
-        ] {
-            assert_eq!(row_badge(&tree, &settings, &item), None);
-        }
+    fn a_driven_row_says_the_code_its_session_keeps_or_else_its_agent() {
+        let coded = adroit_protocol::SessionSummary {
+            agent: "claude".into(),
+            code: Some("fix-7".into()),
+            ..Default::default()
+        };
+        assert_eq!(driven_meta(&coded), "fix-7");
+        let uncoded = adroit_protocol::SessionSummary {
+            code: None,
+            ..coded
+        };
+        assert_eq!(driven_meta(&uncoded), "claude");
     }
 
     #[test]
     fn tips_that_hold_for_any_agent_name_the_session_rather_than_claude_code() {
         for tip in [
-            mode_tip("DIRECT", false),
-            row_tip(&Item::Session(EnvironmentId::unbound(), "s1".into())),
+            mode_tip("DIRECT"),
+            row_tip(&Item::Driven(
+                EnvironmentId::unbound(),
+                "/w".into(),
+                "s1".into(),
+            )),
             row_tip(&Item::Waiting(EnvironmentId::unbound(), "s1".into())),
         ] {
             assert!(!tip.contains("Claude"), "{tip}");

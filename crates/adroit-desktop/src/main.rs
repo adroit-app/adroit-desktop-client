@@ -1,7 +1,6 @@
 mod log;
 
-const USAGE: &str = "usage: adroit-desktop [--instance NAME] [--new-window]
-       adroit-desktop editor [ARGS...]";
+const USAGE: &str = "usage: adroit-desktop [--instance NAME] [--new-window]";
 
 /// What this program was asked to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -9,14 +8,9 @@ enum Command {
     /// Open the window of `instance`, a new one beside an open one when
     /// `new`.
     Window { instance: Option<String>, new: bool },
-    /// Take a session's editor input in a window, as `$VISUAL` runs it.
-    Editor(Vec<String>),
 }
 
 fn command(args: &[String]) -> Result<Command, String> {
-    if args.first().is_some_and(|arg| arg == "editor") {
-        return Ok(Command::Editor(args[1..].to_vec()));
-    }
     let (mut instance, mut new) = (None, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -45,19 +39,15 @@ fn main() {
         }
     };
     #[cfg(windows)]
-    if matches!(asked, Command::Window { .. }) && adroit_window::reopened_without_console_window() {
+    if adroit_window::reopened_without_console_window() {
         return;
     }
-    match asked {
-        Command::Editor(rest) => std::process::exit(adroit_window::editor::cli(&rest)),
-        Command::Window { instance, new } => {
-            if let Some(instance) = instance {
-                // SAFETY: no other thread exists yet.
-                unsafe { std::env::set_var("ADROIT_INSTANCE", instance) };
-            }
-            window(new);
-        }
+    let Command::Window { instance, new } = asked;
+    if let Some(instance) = instance {
+        // SAFETY: no other thread exists yet.
+        unsafe { std::env::set_var("ADROIT_INSTANCE", instance) };
     }
+    window(new);
 }
 
 fn window(new: bool) {
@@ -179,14 +169,6 @@ mod tests {
         assert!(command(&args(&["--instance"])).is_err());
         assert!(command(&args(&["--instance", "../x"])).is_err());
         assert!(command(&args(&["--frobnicate"])).is_err());
-    }
-
-    #[test]
-    fn the_editor_takes_every_word_after_it_as_it_is() {
-        assert_eq!(
-            command(&args(&["editor", "--wait", "/tmp/f.md"])),
-            Ok(Command::Editor(args(&["--wait", "/tmp/f.md"])))
-        );
     }
 
     #[test]

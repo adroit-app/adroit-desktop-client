@@ -17,7 +17,12 @@ pub(super) fn Resume(list: List) -> Element {
     let home = app.picker.read().home.clone();
     let settings = app.config.read().settings.clone();
     let hosts = app.hosts.read();
-    let rows = rows(&list, &home, hosts.work(&list.environment));
+    let rows = rows(
+        &list,
+        &home,
+        hosts.work(&list.environment),
+        &app.driven.read(),
+    );
     let now = now_ms();
     let scope = match (&list.dir, list.every) {
         (Some(dir), false) => short(dir, &home),

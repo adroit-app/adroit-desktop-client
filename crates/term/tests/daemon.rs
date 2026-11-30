@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use adroit_term::{Daemon, Drawn, Input, Key, Palette, Pane, Size, Spawn, tags};
+use adroit_term::{Daemon, Input, Key, Palette, Pane, Size, Spawn, tags};
 
 mod support;
 use support::{sh, socket_dir};
@@ -302,7 +302,6 @@ async fn a_paste_is_bracketed_when_the_program_asks() {
         .unwrap();
     let pane = attach(&d, id).await;
     until(&pane, |t| t[0].starts_with("ready")).await;
-    assert!(pane.bracketed_paste());
     pane.paste("x");
     until(&pane, |t| t.iter().any(|l| l.contains("033[200~x033[201~"))).await;
 }
@@ -572,34 +571,7 @@ async fn an_image_stays_within_the_rows_the_program_was_moved_past() {
 
 #[tokio::test]
 #[cfg_attr(windows, ignore = "ConPTY does not pass the graphics protocol through")]
-async fn each_image_the_program_sends_is_handed_over_once_whole() {
-    let (d, _dir) = daemon().await;
-    // A red pixel, then a two by one image of a red and a green pixel.
-    let id = d
-        .spawn(sh(
-            r"printf '_Ga=T,f=24,s=1,v=1;/wAA\'; printf '_Ga=T,f=24,s=2,v=1;/wAAAP8A\'; sleep 5",
-        ))
-        .await
-        .unwrap();
-    let pane = attach(&d, id).await;
-    let mut got = Vec::new();
-    for _ in 0..200 {
-        got.extend(pane.take_drawn());
-        if got.len() >= 2 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let shapes: Vec<_> = got.iter().map(|i| (i.width, i.height)).collect();
-    assert_eq!(shapes, [(1, 1), (2, 1)]);
-    assert_eq!(got[1].rgba, [255, 0, 0, 255, 0, 255, 0, 255]);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(pane.take_drawn().is_empty(), "handed over again");
-}
-
-#[tokio::test]
-#[cfg_attr(windows, ignore = "ConPTY does not pass the graphics protocol through")]
-async fn an_image_drawn_over_the_screen_tells_what_it_shows_as_its_handed_over_one_does() {
+async fn images_drawn_over_the_screen_tell_apart_what_they_show() {
     let (d, _dir) = daemon().await;
     let id = d
         .spawn(sh(
@@ -608,18 +580,15 @@ async fn an_image_drawn_over_the_screen_tells_what_it_shows_as_its_handed_over_o
         .await
         .unwrap();
     let pane = attach(&d, id).await;
-    let mut got = Vec::new();
     for _ in 0..200 {
-        got.extend(pane.take_drawn());
-        if got.len() >= 2 && pane.pictures().len() >= 2 {
+        if pane.pictures().len() >= 2 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let handed: Vec<u64> = got.iter().map(Drawn::shows).collect();
     let drawn: Vec<u64> = pane.pictures().iter().map(|p| p.shows).collect();
-    assert_eq!(drawn, handed);
-    assert_ne!(handed[0], handed[1]);
+    assert_eq!(drawn.len(), 2);
+    assert_ne!(drawn[0], drawn[1]);
 }
 
 #[tokio::test]
@@ -820,33 +789,6 @@ async fn a_program_that_cannot_be_found_is_not_started() {
     let started = Pane::start(&d, spawn, Size::new(40, 6), &Palette::default(), |_| || {}).await;
     assert!(started.is_err());
     assert!(d.sessions().await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn only_input_sent_to_the_program_updates_the_last_input_time() {
-    let (d, _dir) = daemon().await;
-    let id = d.spawn(sh("printf ready; cat")).await.unwrap();
-    let pane = attach(&d, id).await;
-    until(&pane, |t| t[0].contains("ready")).await;
-    assert_eq!(pane.last_input_ms(), None);
-    assert!(!pane.key(&Key::new("Shift")));
-    pane.click(1, 1);
-    pane.wheel(1, 1, 1);
-    pane.resize(Size::new(50, 6));
-    assert_eq!(pane.last_input_ms(), None);
-    assert!(pane.key(&Key::new("ArrowUp")));
-    assert_eq!(pane.last_enter_ms(), None);
-    assert!(pane.key(&Key::new("Enter")));
-    let key_at = pane.last_input_ms().unwrap();
-    assert_eq!(pane.last_enter_ms(), Some(key_at));
-    tokio::time::sleep(Duration::from_millis(2)).await;
-    pane.type_text("answer");
-    let typed_at = pane.last_input_ms().unwrap();
-    assert!(typed_at >= key_at);
-    tokio::time::sleep(Duration::from_millis(2)).await;
-    pane.paste("selection");
-    assert!(pane.last_input_ms().unwrap() >= typed_at);
-    assert_eq!(pane.last_enter_ms(), Some(key_at));
 }
 
 #[tokio::test]

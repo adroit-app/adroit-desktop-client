@@ -3,15 +3,11 @@
 use adroit_model::Process;
 use dioxus::prelude::*;
 
-use crate::components::{Button, Fact, Facts, LinkButton};
+use crate::components::{Fact, Facts, LinkButton};
 use crate::icons::Icon;
 
 #[component]
-pub fn ProcessView(
-    process: Process,
-    on_back: EventHandler<()>,
-    on_kill: EventHandler<Process>,
-) -> Element {
+pub fn ProcessView(process: Process, on_back: EventHandler<()>) -> Element {
     let pid = process.pid;
     let parent = process
         .parent
@@ -33,8 +29,6 @@ pub fn ProcessView(
             pre { class: "process-command", "{process.command}" }
             if process.zombie {
                 span { class: "dim", "Already exited (zombie). Parent PID {parent} must reap it." }
-            } else {
-                Button { kind: "danger", onclick: move |_| on_kill.call(process.clone()), "Kill…" }
             }
         }
     }

@@ -6,19 +6,17 @@ use std::path::PathBuf;
 
 use crate::shell::Ui;
 use crate::themes;
-use adroit_client_core::completion::Completions;
 use adroit_client_core::msg::Msg;
 use adroit_client_core::tree as tree_view;
 use dioxus::prelude::*;
 
-use super::bodies::{DrawnWindow, FocusedBody, GitHubWindow, UnfocusedBody, ViewerWindow};
+use super::bodies::{FocusedBody, GitHubWindow, UnfocusedBody, ViewerWindow};
 use super::tabs_bar::TabsBar;
 use super::window::{ContentWindow, WindowBorder, WindowDrop, window_strip};
 use crate::actions::Action;
 use crate::bridge::AppCtx;
 use crate::content::{Dir, DropAt, Tab, WindowId, thing_name};
 use crate::editors::EditorWindow;
-use crate::pictures::Gallery;
 use crate::viewers;
 use adroit_client_core::overlay::context_menu::Target;
 
@@ -30,9 +28,6 @@ use adroit_client_core::overlay::context_menu::Target;
 pub(crate) fn ContentPanel(
     focused: bool,
     viewer_command: ReadSignal<Option<(WindowId, viewers::Command)>>,
-    /// The images the consoles drew, which a drawn image's window shows.
-    gallery: ReadSignal<Gallery>,
-    completions: ReadSignal<Completions>,
     drafted: ReadSignal<HashSet<Tab>>,
     boxes: Signal<HashMap<WindowId, (f64, f64)>>,
     frame: Signal<u64>,
@@ -65,9 +60,8 @@ pub(crate) fn ContentPanel(
         let shows = windows.shows(m.window)?;
         let hosts = app.hosts.read();
         let work = hosts.work(shows.environment());
-        let name = tree_view::github_title(work, shows).unwrap_or_else(|| {
-            thing_name(tree_view::listed(work), tree_view::terminals(work), shows)
-        });
+        let name = tree_view::github_title(work, shows)
+            .unwrap_or_else(|| thing_name(tree_view::terminals(work), &app.driven.read(), shows));
         let more = m
             .tab
             .and_then(|at| windows.tabs().get(at))
@@ -93,24 +87,20 @@ pub(crate) fn ContentPanel(
                 let (t, terms) = (tree_view::listed(work), tree_view::terminals(work));
                 let focused = Some(id) == focused_window;
                 let marked = Some(id) == marked_window;
-                let settings = &app.config.read().settings;
-                let title = super::driven_title(app, &shows)
-                    .or_else(|| tree_view::github_title(work, &shows));
-                let state = match &shows {
+                let name = tree_view::github_title(work, &shows)
+                    .unwrap_or_else(|| thing_name(terms, &app.driven.read(), &shows));
+                let (state, agent) = match &shows {
                     Tab::Driven(environment, id) => {
-                        app.driven.read().get(environment, id).map(|d| d.state())
+                        let driven = app.driven.read();
+                        let session = driven.get(environment, id);
+                        (
+                            session.map(|d| d.state()),
+                            session.map(|d| d.summary.agent.clone()),
+                        )
                     }
-                    _ => None,
+                    _ => (None, None),
                 };
-                let strip = window_strip(
-                    t,
-                    terms,
-                    &completions.read(),
-                    settings,
-                    &shows,
-                    title,
-                    state,
-                );
+                let strip = window_strip(t, terms, &shows, name, state, agent);
                 // A viewer is drawn the same focused or not, so it keeps its
                 // zoom, page and playback as the focus moves.
                 let body = if let Tab::Viewer(environment, path) = &shows {
@@ -152,26 +142,6 @@ pub(crate) fn ContentPanel(
                             listing: *listing,
                             number: *number,
                             theme,
-                            commands: viewer_command,
-                            on_close: move |_| app.dispatch(Msg::Window(Action::WindowQuit)),
-                        }
-                    }
-                } else if let Tab::Drawn {
-                    environment,
-                    session,
-                    id: image,
-                    ..
-                } = &shows
-                {
-                    rsx! {
-                        DrawnWindow {
-                            key: "{id}",
-                            window: id,
-                            environment: environment.clone(),
-                            session: session.clone(),
-                            id: *image,
-                            name: thing_name(t, terms, &shows),
-                            gallery,
                             commands: viewer_command,
                             on_close: move |_| app.dispatch(Msg::Window(Action::WindowQuit)),
                         }
@@ -245,7 +215,7 @@ pub(crate) fn ContentPanel(
     rsx! {
         div { class: if focused { "app-panel center-panel focused" } else { "app-panel center-panel" },
             onmousedown: move |_| app.dispatch(Msg::Focus(crate::content::Area::Console)),
-            TabsBar { completions, drafted, onclose: ontabclose }
+            TabsBar { drafted, onclose: ontabclose }
             div { class: "content-windows",
                 onresize: move |e: Event<ResizeData>| {
                     e.stop_propagation();

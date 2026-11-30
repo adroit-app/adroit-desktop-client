@@ -4,7 +4,7 @@ mod changes;
 
 use super::{Builds, Events, Link, Shown, Waiting, lock};
 use adroit_connect::files::Files;
-use adroit_connect::journal::{Journal, PromptContext, Record};
+use adroit_connect::journal::{Journal, Record};
 use adroit_connect::work::Work;
 use adroit_connect::{Remote, Tunnel};
 use adroit_protocol::conversation::Connection;
@@ -145,9 +145,6 @@ impl Sender {
         }
     }
     pub fn send(&self, request: Request, waiting: &Waiting) {
-        self.send_prompt(request, None, waiting);
-    }
-    pub fn send_prompt(&self, request: Request, prompt: Option<PromptContext>, waiting: &Waiting) {
         if matches!(request, Request::Hello { .. }) {
             return;
         }
@@ -162,7 +159,6 @@ impl Sender {
         let queued_state = matches!(
             request,
             Request::Watch(_)
-                | Request::Typed { .. }
                 | Request::Snapshot
                 | Request::Relist
                 | Request::ReadAgain
@@ -171,18 +167,13 @@ impl Sender {
         let unsupported = matches!(&request, Request::Ask { ask, .. } if matches!(ask.as_ref(), Ask::Apply { .. } | Ask::RestartTerminalHost | Ask::OpenLogin { .. } | Ask::KeepImageFile { .. }));
         let reason = if unsupported {
             Some("This operation is unavailable from a remote window")
-        } else if changes::needs_prompt(&request) && prompt.is_none() {
-            Some("Remote prompt sends require retained draft context; the request was not sent")
         } else if mutation
             && (offline
                 || lock(&self.shared.work).is_none()
                 || self.shared.storage_failed.load(Ordering::Acquire))
         {
             Some("Remote changes are unavailable; the request was not sent")
-        } else if mutation
-            && !self.status().pending.is_empty()
-            && !changes::consumes_draft(&request)
-        {
+        } else if mutation && !self.status().pending.is_empty() {
             Some("Resolve the pending remote outcome before initiating another change")
         } else if offline && !queued_state {
             Some("The remote host is disconnected; the request was not sent")
@@ -193,11 +184,8 @@ impl Sender {
             self.refuse(request, waiting, text);
             return;
         }
-        if let Err(error) = self.queue.try_send(Command::Work {
-            request: Box::new(request),
-            prompt: prompt.map(Box::new),
-        }) {
-            let Command::Work { request, .. } = error.into_inner() else {
+        if let Err(error) = self.queue.try_send(Command::Work(Box::new(request))) {
+            let Command::Work(request) = error.into_inner() else {
                 unreachable!()
             };
             self.refuse(
@@ -397,7 +385,7 @@ impl Keep {
     }
 
     fn offline(&self, command: Command, shown: &mut Shown) {
-        let Command::Work { request, .. } = command else {
+        let Command::Work(request) = command else {
             self.shared.control(command);
             return;
         };
@@ -610,9 +598,9 @@ impl Keep {
                 },
                 request = self.requests.recv() => match request {
                     Some(command) => {
-                        let Command::Work { request, prompt } = command else { self.shared.control(command); continue; };
-                        let (request, prompt) = (*request, prompt.map(|p| *p));
-                        if request.mutates() { self.shared.change(request, prompt, self.waiting.clone()); continue; }
+                        let Command::Work(request) = command else { self.shared.control(command); continue; };
+                        let request = *request;
+                        if request.mutates() { self.shared.change(request, self.waiting.clone()); continue; }
                         if apart(&request) { self.ask_apart(request); continue; }
                         shown.note(&request);
                         if let Request::Ask { asked, .. } = &request {

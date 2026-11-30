@@ -27,8 +27,6 @@ pub enum Event {
     Scrolled { top: usize, left: usize },
     /// The prompt's first character became `!`, or stopped being one.
     Shell(bool),
-    /// A `/` was typed where it offers commands.
-    CommandsWanted,
     /// The prompt needs directory entries from the work host.
     PathsWanted {
         id: u64,
@@ -137,7 +135,6 @@ impl Handler for Listener {
                     (self.events)(Event::Shell(on));
                 }
             }
-            "adroit_commands_wanted" => (self.events)(Event::CommandsWanted),
             "adroit_paths_wanted" => {
                 if let (Some(id), Some(root), Some(typed)) = (
                     args.first().and_then(Value::as_u64),
@@ -589,15 +586,6 @@ impl Embedded {
             self.input.set(true);
         }
         result
-    }
-
-    pub async fn consume_text(&self, text: &str) -> Result<bool, Error> {
-        self.exec_lua(
-            "return require('adroit.prompt').consume(...)",
-            vec![Value::from(text)],
-        )
-        .await
-        .map(|value| value.as_bool().unwrap_or(false))
     }
 
     /// Add lines after what the prompt holds, the cursor left where it is in

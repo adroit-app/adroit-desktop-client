@@ -49,7 +49,7 @@ pub(crate) fn ContextMenu() -> Element {
     let Some(menu) = app.overlays.read().menu.clone() else {
         return rsx! {};
     };
-    let listed = overlay::menu_entries(&menu, &app.hosts.read());
+    let listed = overlay::menu_entries(&menu, &app.hosts.read(), &app.driven.read());
     let (x, y, target, cursor) = (menu.x, menu.y, menu.target, menu.cursor);
     // The keys that work wherever the keys are come first.
     let contexts: &[Context] = match target {

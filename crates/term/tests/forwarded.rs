@@ -42,7 +42,6 @@ async fn a_mirror_keeps_reading_while_keys_pastes_and_direct_input_are_refused()
     pane.type_text("forbidden");
     pane.paste("also-forbidden");
     pane.fenced().await.unwrap();
-    assert_eq!(pane.last_input_ms(), None);
     assert!(matches!(
         mirror.press(id, b"forbidden\r").await,
         Err(Error::InputDisabled)

@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use adroit_client_core::completion::Completions;
 use adroit_client_core::tree as tree_view;
 use adroit_model::{State, TerminalProgram, TerminalSession, Tree};
 use dioxus::prelude::*;
@@ -13,10 +12,9 @@ use crate::bridge::AppCtx;
 use crate::components::{
     AgentBadge, FileGlyph, IconButton, Spacer, StateGlyph, TerminalMark, glyph, runs_of,
 };
-use crate::content::{Axis, Border, Dir, DropAt, Rect, Tab, WindowId, side_at, thing_name};
+use crate::content::{Axis, Border, Dir, DropAt, Rect, Tab, WindowId, side_at};
 use crate::file_icons;
 use crate::icons::Icon;
-use crate::nav;
 use adroit_client_core::actions::Action;
 use adroit_client_core::msg::Msg;
 
@@ -41,22 +39,12 @@ enum StripMark {
 pub(super) fn window_strip(
     tree: &Tree,
     terminals: &[TerminalSession],
-    completions: &Completions,
-    settings: &adroit_client_core::settings::Settings,
     shows: &Tab,
-    title: Option<String>,
+    name: String,
     driven: Option<State>,
+    agent: Option<String>,
 ) -> Strip {
-    let session = match shows {
-        Tab::Session(_, id) => nav::find(tree, id).map(|(_, s)| s),
-        _ => None,
-    };
     let mark = match shows {
-        Tab::Session(_, _) => StripMark::State(
-            session
-                .map(|s| completions.state(s).clone())
-                .unwrap_or_default(),
-        ),
         Tab::Driven(..) => StripMark::State(driven.unwrap_or_default()),
         Tab::Terminal(_, id) => StripMark::Terminal(runs_of(terminals, *id)),
         Tab::Draft { .. } => StripMark::Draft,
@@ -64,12 +52,7 @@ pub(super) fn window_strip(
             file_icons::find(std::path::Path::new("README.md"), file_icons::Kind::File).glyph,
             String::new(),
         ),
-        Tab::Viewer(_, _) | Tab::Editor(_, _) | Tab::Drawn { .. } => {
-            // A drawn image is marked as a picture file is, being kept as one.
-            let path = match shows {
-                Tab::Viewer(_, path) | Tab::Editor(_, path) => path.as_path(),
-                _ => std::path::Path::new("drawn.png"),
-            };
+        Tab::Viewer(_, path) | Tab::Editor(_, path) => {
             let icon = file_icons::find(path, file_icons::Kind::File);
             let colour = icon
                 .colour
@@ -80,9 +63,8 @@ pub(super) fn window_strip(
     };
     Strip {
         mark,
-        name: title.unwrap_or_else(|| thing_name(tree, terminals, shows)),
-        agent: session
-            .map(|s| settings.started_as(s.agent, &s.profile, s.home.as_deref(), &s.profile_name)),
+        name,
+        agent,
         worktree: tree_view::place_of_tab(tree, terminals, shows).map(|p| p.worktree),
     }
 }
