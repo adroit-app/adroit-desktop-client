@@ -1,7 +1,8 @@
 //! The marks a row, a tab and a window's strip draw alike: how a session
 //! stands, whether it only reads, and what a terminal runs.
 
-use adroit_model::{State, TerminalProgram, TerminalSession};
+use adroit_client_core::attention::State;
+use adroit_model::{TerminalProgram, TerminalSession};
 use dioxus::prelude::*;
 
 use crate::icons::{Icon, IconView};

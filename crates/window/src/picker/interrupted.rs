@@ -3,7 +3,6 @@
 use adroit_client_core::msg::Msg;
 use adroit_client_core::picker::interrupted::{Waiting, rows};
 use adroit_client_core::picker::short;
-use adroit_model::InterruptedKind;
 use adroit_model::time::{ago, now_ms};
 use dioxus::prelude::*;
 
@@ -22,7 +21,7 @@ pub(super) fn Interrupted(list: Waiting) -> Element {
     rsx! {
         Dialog { kind: "picker-dialog", onclose: move |_| app.dispatch(Msg::PickerClose), icon: Icon::Restore, title: "Bring back what the sessions' daemon took",
             div { class: "filter-field",
-                QueryField { query: list.list.query.clone(), placeholder: "Sessions and shells" }
+                QueryField { query: list.list.query.clone(), placeholder: "Shells" }
             }
             div { class: "list-rows",
                 if rows.is_empty() {
@@ -35,17 +34,13 @@ pub(super) fn Interrupted(list: Waiting) -> Element {
                         key: "{waiting.id}",
                         selected: i == list.list.cursor,
                         onclick: move |_| app.dispatch(Msg::PickerChoose(i)),
-                        PlaceMark { icon: if waiting.is_session() { Icon::Message } else { Icon::Terminal } }
+                        PlaceMark { icon: Icon::Terminal }
                         span { class: "list-row-name",
                             "{waiting.name}"
                             span { class: "picker-place", "{short(&waiting.cwd, &home)}" }
                         }
                         span { class: "list-row-meta",
-                            match &waiting.what {
-                                InterruptedKind::Session { agent, .. } => agent.label(),
-                                InterruptedKind::Terminal { .. } => "terminal",
-                            }
-                            " · started {ago(now.saturating_sub(waiting.started_ms))}"
+                            "terminal · started {ago(now.saturating_sub(waiting.started_ms))}"
                         }
                     }
                 }

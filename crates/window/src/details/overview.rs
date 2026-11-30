@@ -8,14 +8,13 @@ use adroit_client_core::msg::Msg;
 use dioxus::prelude::*;
 
 use super::message::{MessageView, PromptView};
-use super::process::ProcessView;
 use super::subagent::SubagentView;
 use super::timeline::TaskView;
 use crate::bridge::AppCtx;
 use crate::components::{CopyValue, Fact, Facts, ListRow, Section};
 use crate::details::{
     Component, Entry, Group, change_line, entry_listing, link_sections, opened_agent, opened_note,
-    opened_process, opened_prompt, opened_task, overview_facts, shown_known, stats, working_copy,
+    opened_prompt, opened_task, overview_facts, shown_known, stats, working_copy,
 };
 use crate::icons::{Icon, IconView};
 
@@ -34,13 +33,10 @@ pub(crate) struct LinkMenu {
 pub(super) fn SessionHead(now_ms: u64) -> Element {
     let app = use_context::<AppCtx>();
     let details = app.details.read().clone();
-    let environment = app.shown_environment();
-    let hosts = app.hosts.read();
-    let work = hosts.work(&environment);
     let Some(s) = shown_known(&details).cloned() else {
         return rsx! {};
     };
-    let stats = stats(&details, work).unwrap_or_default();
+    let stats = stats(&details).cloned().unwrap_or_default();
     let facts = overview_facts(&s, &stats, None, now_ms);
     rsx! {
         Section { label: "{s.name}",
@@ -122,7 +118,7 @@ pub(super) fn OpenedRow(back_keys: String) -> Element {
                 on_back: move |_| app.dispatch(Msg::DetailsBack),
             }
         }
-        if let Some(agent) = opened_agent(&details, work) {
+        if let Some(agent) = opened_agent(&details) {
             SubagentView {
                 agent,
                 now_ms,
@@ -130,7 +126,7 @@ pub(super) fn OpenedRow(back_keys: String) -> Element {
                 on_back: move |_| app.dispatch(Msg::DetailsBack),
             }
         }
-        if let Some(prompt) = opened_prompt(&details, work) {
+        if let Some(prompt) = opened_prompt(&details) {
             PromptView {
                 prompt,
                 now_ms,
@@ -143,13 +139,6 @@ pub(super) fn OpenedRow(back_keys: String) -> Element {
                 note,
                 now_ms,
                 back_keys: back_keys.clone(),
-                on_back: move |_| app.dispatch(Msg::DetailsBack),
-            }
-        }
-        if let Some(process) = opened_process(&details, work) {
-            ProcessView {
-                key: "{process.key}",
-                process,
                 on_back: move |_| app.dispatch(Msg::DetailsBack),
             }
         }

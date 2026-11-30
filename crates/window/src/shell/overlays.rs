@@ -377,7 +377,7 @@ pub(crate) fn InterruptedBanner() -> Element {
         div { class: "daemon-banner",
             IconView { icon: Icon::Restore }
             span { class: "daemon-banner-title", "{title}" }
-            span { class: "daemon-banner-note", "Agents resume their conversations; shells open again where they ran." }
+            span { class: "daemon-banner-note", "Shells open again where they ran." }
             Spacer {}
             Button { onclick: move |_| app.dispatch(Msg::InterruptedLater), "Later" }
             Button { onclick: move |_| app.dispatch(Msg::LetGoAll), "Let Go" }
@@ -390,23 +390,12 @@ pub(crate) fn InterruptedBanner() -> Element {
     }
 }
 
-/// What the banner says a daemon took: its sessions and its shells, counted.
+/// What the banner says a daemon took: its terminals, counted.
 fn interrupted_title(waiting: &[&adroit_model::Interrupted]) -> String {
-    let sessions = waiting.iter().filter(|i| i.is_session()).count();
-    let terminals = waiting.len() - sessions;
-    let counted = |n: usize, one: &str, many: &str| match n {
-        0 => None,
-        1 => Some(format!("1 {one}")),
-        n => Some(format!("{n} {many}")),
-    };
-    [
-        counted(sessions, "session", "sessions"),
-        counted(terminals, "terminal", "terminals"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" and ")
+    match waiting.len() {
+        1 => "1 terminal".into(),
+        n => format!("{n} terminals"),
+    }
 }
 
 /// What the banner says of a daemon this window cannot work with, as

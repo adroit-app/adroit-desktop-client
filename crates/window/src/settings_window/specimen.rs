@@ -30,7 +30,7 @@ pub(super) fn Specimen(placed: Placed) -> Element {
         return match component {
             Component::Running => rsx! {
                 div { class: "details-block details-links",
-                    {folded_heading("1 subagent · 1 process")}
+                    {folded_heading("1 subagent")}
                 }
             },
             c => rsx! {
@@ -45,7 +45,9 @@ pub(super) fn Specimen(placed: Placed) -> Element {
         Component::Timeline => timeline(),
         Component::Timelines => timelines(),
         Component::Running => running(),
-        Component::Processes => processes(),
+        // Retired: the Settings window offers it no more, and the panel
+        // draws nothing for a layout that still names it.
+        Component::Processes => rsx! {},
         Component::About => about(),
         Component::Sessions => links(
             "2 sessions · review-login-retry, docs-timeout",
@@ -312,7 +314,6 @@ fn folded_said(c: Component) -> String {
         Component::Issues => "2 issues · acme/app#40, acme/app#12".into(),
         Component::Files => "3 files · login.rs, retry.rs, README.md".into(),
         Component::Prompts => "2 prompts · latest: Add a test for the second timeout".into(),
-        Component::Processes => "2 processes · cargo, node".into(),
         Component::Timelines => "2 sessions · fix-login-timeout, review-login-retry".into(),
         Component::Changes => "3 files changed".into(),
         Component::Log => "24 changes · latest: fix: retry the login on timeout".into(),
@@ -490,32 +491,12 @@ fn timeline() -> Element {
 fn running() -> Element {
     rsx! {
         div { class: "details-block details-links",
-            {heading("1 subagent · 1 process")}
+            {heading("1 subagent")}
             ListRow { kind: "details-link", title: "Find where the login times out",
                 span { class: "state-glyph run", IconView { icon: Icon::Progress, size: 13 } }
                 span { class: "list-row-name", "Find where the login times out" }
                 span { class: "commit-mark details-link-badge", "Explore" }
                 span { class: "details-link-tag", "running 1m 12s" }
-            }
-            ListRow { kind: "details-link", title: "PID 48213 · cargo test -p auth",
-                IconView { icon: Icon::Terminal2, size: 13 }
-                span { class: "list-row-name", "cargo" }
-                span { class: "details-link-tag", "48213 · 212 MiB" }
-            }
-        }
-    }
-}
-
-fn processes() -> Element {
-    rsx! {
-        div { class: "details-block details-links",
-            {heading("2 processes · cargo, node")}
-            for (name , command , tag) in [("cargo", "cargo test -p auth", "48213 · 212 MiB"), ("node", "node scripts/dev.js", "48190 · 96 MiB")] {
-                ListRow { key: "{name}", kind: "details-link", title: "{command}",
-                    IconView { icon: Icon::Terminal2, size: 13 }
-                    span { class: "list-row-name", "{name}" }
-                    span { class: "details-link-tag", "{tag}" }
-                }
             }
         }
     }

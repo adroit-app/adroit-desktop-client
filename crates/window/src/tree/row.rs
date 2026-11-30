@@ -153,6 +153,23 @@ fn start_menu(app: AppCtx, item: Item) -> EventHandler<MouseEvent> {
     })
 }
 
+/// Whether anything runs in the worktree `node` of `tree`, in `environment`: a
+/// session the server drives there, or a terminal.
+fn runs_in(
+    driven: &adroit_client_core::driven::DrivenView,
+    environment: &adroit_model::EnvironmentId,
+    tree: &Tree,
+    node: &adroit_model::WorktreeNode,
+) -> bool {
+    let worktrees: Vec<std::path::PathBuf> =
+        tree.worktrees().map(|w| w.worktree.path.clone()).collect();
+    !node.terminals.is_empty()
+        || driven
+            .in_worktree(environment, &node.worktree.path, &worktrees)
+            .next()
+            .is_some()
+}
+
 #[component]
 pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element {
     let app = use_context::<AppCtx>();
@@ -291,7 +308,7 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
                 .and_then(|w| w.worktree.branch.clone())
                 .or_else(|| path.file_name().map(|f| f.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| short(path));
-            let empty = node.is_none_or(|w| w.sessions.is_empty() && w.terminals.is_empty());
+            let empty = node.is_none_or(|w| !runs_in(&app.driven.read(), it.environment(), t, w));
             (
                 if empty { "dim mono vacant" } else { "dim mono" },
                 label,
@@ -341,8 +358,14 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
         Item::Terminal(_, id) => {
             let terminal = t.terminal(*id).map(|(_, _, s)| s);
             let name = terminal.map(|s| s.name.clone()).unwrap_or_default();
-            let state =
-                terminal.and_then(|s| context.completions.read().terminal_state(s).map(glyph));
+            let state = terminal.and_then(|s| {
+                context
+                    .completions
+                    .read()
+                    .terminal_state(s)
+                    .as_ref()
+                    .map(glyph)
+            });
             ("", name, String::new(), state)
         }
         Item::GitHub(_, root, listing) => {
@@ -431,7 +454,7 @@ pub(crate) fn TreeRow(item: Item, context: RowContext, on: RowEvents) -> Element
         Item::Worktree(_, path) => t
             .worktrees()
             .find(|w| &w.worktree.path == path)
-            .filter(|w| !w.sessions.is_empty() || !w.terminals.is_empty())
+            .filter(|w| runs_in(&app.driven.read(), it.environment(), t, w))
             .map(|_| "Close: end what runs here"),
         _ => None,
     };

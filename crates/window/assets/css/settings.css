@@ -22,7 +22,6 @@ button.settings-nav-item.on { background: var(--select); }
 .settings-pane { flex: 1; min-width: 0; overflow-y: auto; padding: 0 32px 32px; }
 .settings-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* Addresses and keys are typed or compared on another machine, so they can be selected. */
-.serving-detail { color: var(--text-2); font-size: 12px; user-select: text; overflow-wrap: anywhere; }
 /* Prose set the width of a wide window is not read, so the column stops and centres. */
 .settings-measure, .settings-pane-head { max-width: 680px; margin-inline: auto; }
 .settings-measure { padding-top: 20px; }

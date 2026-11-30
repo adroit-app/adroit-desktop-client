@@ -3,8 +3,9 @@
 
 use std::path::PathBuf;
 
+use adroit_client_core::attention::State;
 use adroit_client_core::tree as tree_view;
-use adroit_model::{State, TerminalProgram, TerminalSession, Tree};
+use adroit_model::{TerminalProgram, TerminalSession, Tree};
 use dioxus::prelude::*;
 
 use super::short;

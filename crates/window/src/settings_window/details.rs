@@ -4,7 +4,8 @@
 //! given onto it.
 
 use adroit_client_core::details::{
-    Component, DetailsLayout, Gauged, Kind, Part, Placed, Scope, Slot, Subject, Surface, Tone, runs,
+    Component, DetailsLayout, Gauged, Kind, Part, Placed, Scope, Slot, Subject, Surface, Tone,
+    retired, runs,
 };
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
@@ -326,7 +327,7 @@ pub(super) fn DetailsPane(now: Settings, change: Callback<Change>) -> Element {
                         div { class: "dl-palette-list",
                             for kind in Kind::ALL.iter().copied() {
                                 {
-                                    let offered: Vec<Component> = Component::placeable(subject()).filter(|c| c.kind() == kind).collect();
+                                    let offered: Vec<Component> = Component::placeable(subject()).filter(|c| c.kind() == kind && !retired(*c)).collect();
                                     rsx! {
                                         if !offered.is_empty() {
                                             div { key: "{kind.title()}", class: "dl-kind",

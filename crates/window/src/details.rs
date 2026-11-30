@@ -8,7 +8,6 @@ mod message;
 mod overview;
 mod panel;
 mod parts;
-mod process;
 mod subagent;
 mod timeline;
 mod usage;

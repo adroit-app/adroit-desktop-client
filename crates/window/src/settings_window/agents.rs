@@ -201,12 +201,6 @@ pub(super) fn SessionGroup(
                     onchange: edits.of(|o, value: String| o.disallowed_tools = parse_list(&value)),
                 }
             }
-            SettingRow { label: "Confirm Adroit's channel warning", hint: "Confirm, once a launch, Claude Code's warning about loading development channels when it names Adroit's own channel alone; every other dialog stays yours.",
-                Toggle {
-                    checked: options.confirm_channel_warning,
-                    onchange: edits.of(|o, on: bool| o.confirm_channel_warning = on),
-                }
-            }
         }
     }
 }
